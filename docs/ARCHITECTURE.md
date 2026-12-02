@@ -1,0 +1,144 @@
+# Architecture
+
+This document describes the target architecture of litsynth. Each section says whether it is
+**current** (exists in the code) or **planned** (and in which roadmap phase it arrives). It is kept
+in step with the code: a PR that changes the architecture updates this file. Individual decisions
+are recorded as ADRs in [`adr/`](adr/).
+
+## 1. Purpose, goals and non-goals
+
+litsynth answers a research question by searching scholarly and web sources, screening and
+evaluating papers, retrieving full text where it is legally available, extracting structured
+evidence, and writing a cited synthesis whose every claim is checked against its source. It can
+re-run on a schedule and report only what is new.
+
+**Goals**
+
+- Traceability: every statement in a report points to a source passage that supports it.
+- Pluggability: new agents are added as packages and registered, without editing the core graph.
+- Provider independence: any OpenAI-compatible LLM endpoint or local open-weight models, chosen by configuration.
+- Cost control: token and cost tracking per agent and per run, with a hard per-run budget cap.
+- Testability: every component runs in tests without network access or a real LLM.
+
+**Non-goals**
+
+- Obtaining full text through unauthorized routes (e.g. Sci-Hub). These are always disabled.
+- Replacing a reference manager. litsynth can read a local Zotero library but does not manage one.
+
+## 2. Pipeline overview — *planned (Phase 3)*
+
+```mermaid
+flowchart LR
+    Q[Research question] --> S[Search]
+    S --> D[Deduplicate]
+    D --> SC[Screen and evaluate]
+    SC --> A{Human approval<br/>optional}
+    A --> R[Retrieve full text]
+    R --> E[Extract and summarize]
+    E --> SY[Synthesize]
+    SY --> V[Verify citations]
+    V --> OUT[Report + BibTeX]
+    M[Monitor: scheduled re-run] -.-> S
+    REG[(Paper registry)] <-.-> D
+    REG <-.-> M
+```
+
+Each box is a LangGraph node that runs one registered agent (or plain-Python logic). Screening works
+on abstracts; full text is fetched only for the shortlist.
+
+## 3. Package layout — *current: skeleton only (Phase 0)*
+
+| Package | Responsibility | Phase |
+|---|---|---|
+| `litsynth.core` | Domain models (`Paper`, `Evidence`, `Report`), settings, logging, errors | 1 |
+| `litsynth.agents` | One subpackage per agent, the base `Agent` contract and the registry | 2 |
+| `litsynth.graph` | LangGraph state, nodes, wiring, checkpointing | 3 |
+| `litsynth.sources` | MCP client configuration and thin direct API clients | 4 |
+| `litsynth.mcp_servers` | Custom FastMCP servers (e.g. the full-text resolver) | 5 |
+| `litsynth.storage` | SQLite paper registry and the vector store interface | 1, 8 |
+| `litsynth.cli` | Command-line entry point | 3 |
+
+## 4. Agent contract and plug-in model — *planned (Phase 2)*
+
+- Every agent lives in `src/litsynth/agents/<name>/` with its own `README.md`.
+- It declares typed Pydantic `Input` and `Output` models; agents never exchange untyped dicts.
+- It implements the base `Agent` protocol and is registered through configuration or a Python entry
+  point, so it can be added or removed without editing graph code.
+- Its LLM and tools are injected (dependency injection), never imported globally, so tests can
+  inject fake chat models and fake tools.
+- Deterministic work (deduplication, filtering, DOI routing, scoring arithmetic) is plain Python.
+
+## 5. Graph state and data flow — *planned (Phases 3, 11)*
+
+The graph state holds the research question, criteria, candidate papers, screening decisions,
+retrieved documents, evidence records, the draft report and verification results, all as typed
+models. Checkpointing allows a run to be resumed, and an optional human approval step pauses the
+run after screening (Phase 11).
+
+## 6. LLM layer — *planned (Phase 2)*
+
+- A provider-agnostic factory built on `init_chat_model`; the model for each agent is set in
+  `config/models.yaml`, never hard-coded.
+- Backends, switchable by configuration alone:
+  - any OpenAI-compatible endpoint, configured through `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`;
+  - local open-weight models served by Ollama, for high-volume steps, offline work, or when the
+    hosted budget is exhausted.
+- Embeddings use a local open-weight model (sentence-transformers or Ollama).
+- Per-token prices are configuration. Token usage and cost are tracked per agent and per run, and a
+  configurable per-run cost cap stops the run cleanly with a clear message.
+- System prompts are stable and placed first in each request so provider prompt caching works.
+- Authentication errors (expired or revoked key) fail with a message telling the user to check or
+  renew their key.
+
+## 7. Source layer — *planned (Phase 4)*
+
+- MCP servers are declared in YAML and loaded through `MultiServerMCPClient`. Any tool that offers
+  unauthorized full-text access is disabled in configuration.
+- Thin direct clients are used where an MCP server is missing or insufficient.
+- Clients implement rate limiting and exponential backoff, and respect publisher TDM terms and
+  documented limits.
+- A contact email is sent in the user agent where providers ask for one (OpenAlex, Unpaywall).
+- All publisher and API keys are optional; features degrade gracefully (e.g. "abstract only").
+
+## 8. Full-text resolution — *planned (Phase 5)*
+
+A custom FastMCP server takes a DOI and tries, in order: Unpaywall (open access) → arXiv / PubMed
+Central → publisher TDM APIs (each enabled only when its key is set), routing by DOI prefix, or a
+local Zotero library. It reports which route it used, or falls back to "abstract only".
+
+## 9. Storage — *planned (Phases 1, 8)*
+
+- **Paper registry** (SQLite): normalized identifiers (DOI, OpenAlex, Semantic Scholar, arXiv),
+  metadata, and when each paper was first seen. It drives deduplication and "new since last run".
+- **Vector store**: behind an interface, so the backend can change without touching agents.
+
+## 10. Configuration and secrets — *current*
+
+- Settings are loaded with `pydantic-settings` from environment variables and `.env`.
+- `.env.example` lists every variable with generic placeholders.
+- This is a public repository: secrets, internal hostnames, organization names and budgets live
+  only in `.env` and other git-ignored local files.
+
+## 11. Testing strategy — *current*
+
+| Layer | Marker | Network / LLM | Runs in CI |
+|---|---|---|---|
+| Unit (`tests/unit`) | none | No: respx, fake chat models, in-memory MCP clients | Yes |
+| Contract (`tests/contract`) | none | No | Yes |
+| Integration (`tests/integration`) | `integration` | Yes; skipped when keys or services are missing | No |
+| Evals (`tests/evals`) | `eval` | Yes; small golden datasets | No |
+
+Coverage on `src/` must stay at or above 85% (enforced in CI). Recorded fixtures live in
+`tests/fixtures/`.
+
+## 12. Extension points and open questions
+
+**Extension points**: new agents (registry), new sources (MCP YAML or a direct client), new
+full-text routes (resolver), new output formats (exporters), new vector store backends.
+
+**Open questions** (to be settled by ADRs when the phase starts):
+
+- Registry mechanism details: config file vs entry points, or both, and their precedence.
+- PDF/XML parser: GROBID vs Docling as the default.
+- Vector store backend.
+- Observability: LangSmith vs Langfuse.

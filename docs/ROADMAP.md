@@ -1,0 +1,33 @@
+# Roadmap
+
+litsynth is built incrementally: one small, tested, reviewed pull request at a time. We get a thin
+end-to-end path working early, then replace stubs with real implementations.
+
+**Status:** ⬜ planned · 🚧 in progress · ✅ done
+
+Each step is one or more PRs. A step that turns out larger than planned is split. After each merge,
+the status and PR links here are updated.
+
+| Phase | Step | Description | Status | PR(s) |
+|---|---|---|---|---|
+| 0 | Foundation | `uv` project with src layout, ruff, mypy, pytest (markers `integration`, `eval`), pre-commit, `.env.example`, GitHub Actions CI (lint, type check, unit and contract tests, coverage gate), PR and issue templates, `ROADMAP.md`, `ARCHITECTURE.md`, ADR 0001. | 🚧 | |
+| 1 | Core domain | Pydantic models (`Paper` with DOI/OpenAlex/S2/arXiv IDs, `Evidence`, `Report`), ID normalization, deduplication, settings, and a SQLite paper registry that tracks which papers have been seen. | ⬜ | |
+| 2 | Agent framework | Base `Agent` protocol with typed I/O; agent registry (config + entry points); LLM factory with per-agent model config supporting any OpenAI-compatible endpoint and local open-weight models via Ollama; token/cost tracking with a per-run budget cap; test harness using fake chat models. | ⬜ | |
+| 3 | Walking skeleton | LangGraph graph wiring stub agents end to end (search → screen → retrieve → extract → synthesize → verify), a CLI command that runs it, and an end-to-end test with fakes. | ⬜ | |
+| 4 | Source layer | MCP server configuration (YAML) loaded through `MultiServerMCPClient` (e.g. paper-search-mcp, academic-research-mcp; Sci-Hub routes disabled), plus thin direct clients where needed. Rate limiting, retries, recorded fixtures. | ⬜ | |
+| 5 | Full-text resolver MCP server | Custom FastMCP server that resolves a DOI through Unpaywall → arXiv/PMC → publisher TDM APIs (each enabled only if its key is set), routing by DOI prefix and reporting which route it used. | ⬜ | |
+| 6 | Search agent | Query generation and expansion from a research question, multi-source search, merging, and a separate web-research agent. | ⬜ | |
+| 7 | Screening and evaluation agent | Metadata pre-filter in plain Python, then LLM relevance scoring against explicit inclusion criteria, and a credibility score with justification. | ⬜ | |
+| 8 | Retrieval and parsing | PDF/XML parsing (GROBID or Docling behind an interface), chunking, and a vector store. | ⬜ | |
+| 9 | Extraction and summarization agent | Structured evidence fields with source locations, plus per-paper summaries. | ⬜ | |
+| 10 | Synthesis and verification agents | A report built from the evidence table, then claim-by-claim citation checking. | ⬜ | |
+| 11 | Orchestration hardening | Checkpointing and resume, a human approval step after screening, error handling, observability (LangSmith or Langfuse). | ⬜ | |
+| 12 | Monitoring and output | Scheduled runs that process only new papers; Markdown/BibTeX export with optional PDF/docx. | ⬜ | |
+| 13 | Evals | Golden datasets and metrics for screening, extraction accuracy and citation faithfulness, plus a report on eval results. | ⬜ | |
+
+## Process
+
+1. Each step starts with a design proposal (files, interfaces, tests) that is approved before code is written.
+2. The step is implemented on a feature branch (`feat/…`, `fix/…`, `chore/…`) with tests in the same PR.
+3. The full check command passes locally and in CI before review.
+4. After merge, this file is updated and the next step begins on a new branch.
