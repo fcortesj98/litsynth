@@ -22,7 +22,27 @@ Python · LangGraph · MCP · works with any OpenAI-compatible LLM or local open
 ## Status
 
 🚧 Early development: built step by step through reviewed, tested pull requests.
+See the [roadmap](docs/ROADMAP.md) and the [architecture](docs/ARCHITECTURE.md).
+
+## Development
+
+Requires [uv](https://docs.astral.sh/uv/). It installs Python 3.12 if needed.
+
+```bash
+uv sync                          # create .venv with dev dependencies
+cp .env.example .env             # then fill in the values you need
+uv run pre-commit install        # run lint, format, type and secret checks on each commit
+```
+
+Checks (the same ones CI runs):
+
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest -m "not integration and not eval" --cov
+```
+
+Integration tests and evals call real APIs or models and run only locally, when the required keys
+are set: `uv run pytest -m integration`, `uv run pytest -m eval`.
 
 ## License
 
-TBD
+[MIT](LICENSE)

@@ -1,0 +1,45 @@
+name: New agent proposal
+description: Propose a pluggable agent (e.g. a methodology critic or a contradiction finder).
+labels: ["agent", "enhancement"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Agent name
+      placeholder: methodology_critic
+    validations:
+      required: true
+  - type: textarea
+    id: purpose
+    attributes:
+      label: Purpose
+      description: What single job does this agent do?
+    validations:
+      required: true
+  - type: textarea
+    id: io
+    attributes:
+      label: Input and Output models
+      description: Fields of the typed Pydantic Input and Output models.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: tools
+    attributes:
+      label: Tools and MCP servers needed
+  - type: textarea
+    id: llm-vs-deterministic
+    attributes:
+      label: LLM vs deterministic work
+      description: Which parts need an LLM, and which are plain Python?
+  - type: textarea
+    id: placement
+    attributes:
+      label: Where it fits in the graph
+      description: Which node(s) it runs after and before, and what state it reads and writes.
+  - type: textarea
+    id: evaluation
+    attributes:
+      label: How to evaluate it
+      description: Golden dataset or metric idea.
