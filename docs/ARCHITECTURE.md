@@ -106,10 +106,13 @@ A custom FastMCP server takes a DOI and tries, in order: Unpaywall (open access)
 Central → publisher TDM APIs (each enabled only when its key is set), routing by DOI prefix, or a
 local Zotero library. It reports which route it used, or falls back to "abstract only".
 
-## 9. Storage — *planned (Phases 1, 8)*
+## 9. Storage — *registry current (Phase 1); vector store planned (Phase 8)*
 
-- **Paper registry** (SQLite): normalized identifiers (DOI, OpenAlex, Semantic Scholar, arXiv),
-  metadata, and when each paper was first seen. It drives deduplication and "new since last run".
+- **Paper registry** (`litsynth.storage.registry.PaperRegistry`, SQLite): every paper seen across
+  runs, with a durable `paper_id`, its canonical identifiers, merged metadata, and the run that
+  first saw it. It matches incoming papers by identifier or by the title rule of
+  [ADR 0002](adr/0002-paper-identity-and-deduplication.md), and drives "new since last run".
+  See [ADR 0003](adr/0003-paper-registry-storage.md).
 - **Vector store**: behind an interface, so the backend can change without touching agents.
 
 ## 10. Configuration and secrets — *current*

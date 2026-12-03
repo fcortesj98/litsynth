@@ -1,0 +1,269 @@
+"""SQLite registry of every paper litsynth has seen, across runs.
+
+The registry gives each work a durable integer ``paper_id`` and remembers which run first saw it,
+which is what "only papers new since the last run" builds on. Matching follows ADR 0002: a paper
+is the same work as a stored one if they share any canonical identifier, or failing that, if
+they pass the title rule (`litsynth.core.dedupe.is_title_match`). See ADR 0003 for the schema.
+
+The API is synchronous (stdlib ``sqlite3``). Async callers use ``asyncio.to_thread``; a lock
+serializes access, so one registry can be shared between threads.
+"""
+
+import sqlite3
+import threading
+import uuid
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from types import TracebackType
+from typing import Self
+
+from litsynth.core.dedupe import is_title_match, merge_papers
+from litsynth.core.errors import RegistryError
+from litsynth.core.ids import normalize_title
+from litsynth.core.models import Paper, PaperIds
+
+MEMORY = ":memory:"
+
+#: Ordered migrations. Migration ``n`` (0-based) moves the schema to ``user_version = n + 1``.
+#: Never edit a released migration; append a new one.
+_MIGRATIONS: tuple[str, ...] = (
+    """
+    CREATE TABLE runs (
+        run_id     TEXT PRIMARY KEY,
+        started_at TEXT NOT NULL,
+        query      TEXT NOT NULL
+    );
+    CREATE TABLE papers (
+        paper_id      INTEGER PRIMARY KEY,
+        data_json     TEXT NOT NULL,
+        title_norm    TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at  TEXT NOT NULL,
+        first_run_id  TEXT NOT NULL REFERENCES runs (run_id)
+    );
+    CREATE INDEX papers_title_norm ON papers (title_norm);
+    CREATE INDEX papers_first_run_id ON papers (first_run_id);
+    CREATE TABLE paper_ids (
+        id_type  TEXT NOT NULL,
+        id_value TEXT NOT NULL,
+        paper_id INTEGER NOT NULL REFERENCES papers (paper_id),
+        PRIMARY KEY (id_type, id_value)
+    );
+    CREATE INDEX paper_ids_paper_id ON paper_ids (paper_id);
+    """,
+)
+SCHEMA_VERSION = len(_MIGRATIONS)
+
+
+@dataclass(frozen=True, slots=True)
+class RecordResult:
+    """Outcome of recording one paper: its durable ID, the stored version, and whether it is new."""
+
+    paper_id: int
+    paper: Paper
+    is_new: bool
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+class PaperRegistry:
+    """Registry of seen papers, backed by one SQLite database file (or memory)."""
+
+    def __init__(
+        self, path: Path | str = MEMORY, *, clock: Callable[[], datetime] = _utc_now
+    ) -> None:
+        self._clock = clock
+        self._lock = threading.RLock()
+        location = str(path)
+        if location != MEMORY:
+            Path(location).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            # Autocommit mode: transactions are explicit (see _transaction).
+            self._conn = sqlite3.connect(location, isolation_level=None, check_same_thread=False)
+        except sqlite3.Error as error:
+            raise RegistryError(f"cannot open paper registry at {location}: {error}") from error
+        try:
+            self._conn.execute("PRAGMA foreign_keys = ON")
+            if location != MEMORY:
+                self._conn.execute("PRAGMA journal_mode = WAL")
+            self._migrate()
+        except BaseException as error:
+            self._conn.close()
+            if isinstance(error, sqlite3.Error):
+                raise RegistryError(f"cannot open paper registry at {location}: {error}") from error
+            raise
+
+    # --- Lifecycle ------------------------------------------------------------------------
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    @property
+    def schema_version(self) -> int:
+        with self._lock:
+            row = self._conn.execute("PRAGMA user_version").fetchone()
+        return int(row[0])
+
+    # --- Public API -----------------------------------------------------------------------
+
+    def start_run(self, query: str) -> str:
+        """Register a new run and return its ID."""
+        run_id = str(uuid.uuid4())
+        with self._transaction():
+            self._conn.execute(
+                "INSERT INTO runs (run_id, started_at, query) VALUES (?, ?, ?)",
+                (run_id, self._clock().isoformat(), query),
+            )
+        return run_id
+
+    def record(self, papers: Iterable[Paper], run_id: str) -> list[RecordResult]:
+        """Record papers seen in a run, all in one transaction.
+
+        Pass deduplicated papers (`litsynth.core.dedupe.deduplicate`). A paper matching a stored
+        one updates it (merged metadata, new identifiers, ``last_seen_at``); otherwise it is
+        inserted as new, first seen in ``run_id``.
+        """
+        results: list[RecordResult] = []
+        with self._transaction():
+            if (
+                self._conn.execute("SELECT 1 FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+                is None
+            ):
+                raise RegistryError(f"unknown run_id: {run_id!r}")
+            now = self._clock().isoformat()
+            for paper in papers:
+                match = self._lookup(paper)
+                if match is None:
+                    results.append(self._insert(paper, run_id, now))
+                else:
+                    paper_id, stored = match
+                    results.append(self._update(paper_id, merge_papers([stored, paper]), now))
+        return results
+
+    def get(self, paper_id: int) -> Paper | None:
+        """Return the stored paper, or None."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT data_json FROM papers WHERE paper_id = ?", (paper_id,)
+            ).fetchone()
+        return Paper.model_validate_json(row[0]) if row else None
+
+    def find(self, ids: PaperIds) -> int | None:
+        """Return the ``paper_id`` owning any of these identifiers, or None."""
+        with self._lock:
+            return self._find_by_ids(ids)
+
+    def seen(self, paper: Paper) -> bool:
+        """True if this work is already in the registry (by identifier or title rule)."""
+        with self._lock:
+            return self._lookup(paper) is not None
+
+    def new_in_run(self, run_id: str) -> list[Paper]:
+        """Papers first seen in ``run_id``, in the order they were recorded."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT data_json FROM papers WHERE first_run_id = ? ORDER BY paper_id", (run_id,)
+            ).fetchall()
+        return [Paper.model_validate_json(data) for (data,) in rows]
+
+    # --- Internals ------------------------------------------------------------------------
+
+    @contextmanager
+    def _transaction(self) -> Iterator[None]:
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+            except sqlite3.Error as error:
+                self._conn.execute("ROLLBACK")
+                raise RegistryError(f"paper registry operation failed: {error}") from error
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+            else:
+                self._conn.execute("COMMIT")
+
+    def _migrate(self) -> None:
+        current = int(self._conn.execute("PRAGMA user_version").fetchone()[0])
+        if current > SCHEMA_VERSION:
+            raise RegistryError(
+                f"registry schema version {current} is newer than this litsynth supports "
+                f"({SCHEMA_VERSION}); upgrade litsynth"
+            )
+        for version in range(current, SCHEMA_VERSION):
+            # executescript commits first; the script carries its own transaction.
+            self._conn.executescript(
+                f"BEGIN; {_MIGRATIONS[version]} PRAGMA user_version = {version + 1}; COMMIT;"
+            )
+
+    def _find_by_ids(self, ids: PaperIds) -> int | None:
+        for id_type, value in ids.items():
+            row = self._conn.execute(
+                "SELECT paper_id FROM paper_ids WHERE id_type = ? AND id_value = ?",
+                (id_type, value),
+            ).fetchone()
+            if row is not None:
+                return int(row[0])
+        return None
+
+    def _lookup(self, paper: Paper) -> tuple[int, Paper] | None:
+        paper_id = self._find_by_ids(paper.ids)
+        if paper_id is not None:
+            row = self._conn.execute(
+                "SELECT data_json FROM papers WHERE paper_id = ?", (paper_id,)
+            ).fetchone()
+            return paper_id, Paper.model_validate_json(row[0])
+        title = normalize_title(paper.title)
+        if not title:
+            return None
+        rows = self._conn.execute(
+            "SELECT paper_id, data_json FROM papers WHERE title_norm = ? ORDER BY paper_id",
+            (title,),
+        ).fetchall()
+        for stored_id, data in rows:
+            stored = Paper.model_validate_json(data)
+            if is_title_match(stored, paper):
+                return int(stored_id), stored
+        return None
+
+    def _insert(self, paper: Paper, run_id: str, now: str) -> RecordResult:
+        cursor = self._conn.execute(
+            "INSERT INTO papers (data_json, title_norm, first_seen_at, last_seen_at, first_run_id)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (paper.model_dump_json(), normalize_title(paper.title), now, now, run_id),
+        )
+        paper_id = int(cursor.lastrowid or 0)
+        self._add_ids(paper_id, paper.ids)
+        return RecordResult(paper_id=paper_id, paper=paper, is_new=True)
+
+    def _update(self, paper_id: int, merged: Paper, now: str) -> RecordResult:
+        self._conn.execute(
+            "UPDATE papers SET data_json = ?, title_norm = ?, last_seen_at = ? WHERE paper_id = ?",
+            (merged.model_dump_json(), normalize_title(merged.title), now, paper_id),
+        )
+        self._add_ids(paper_id, merged.ids)
+        return RecordResult(paper_id=paper_id, paper=merged, is_new=False)
+
+    def _add_ids(self, paper_id: int, ids: PaperIds) -> None:
+        # An identifier already owned by another entry stays with it (see ADR 0003).
+        self._conn.executemany(
+            "INSERT OR IGNORE INTO paper_ids (id_type, id_value, paper_id) VALUES (?, ?, ?)",
+            [(id_type, value, paper_id) for id_type, value in ids.items()],
+        )
