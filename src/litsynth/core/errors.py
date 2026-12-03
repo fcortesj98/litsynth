@@ -1,0 +1,35 @@
+"""Exception hierarchy for litsynth.
+
+Every error raised on purpose by litsynth derives from `LitsynthError`, so callers can catch
+the whole family at once.
+"""
+
+
+class LitsynthError(Exception):
+    """Base class for all litsynth errors."""
+
+
+class InvalidIdentifierError(LitsynthError, ValueError):
+    """A scholarly identifier (DOI, arXiv ID, ...) could not be parsed.
+
+    Subclasses `ValueError` so Pydantic validators report it as a validation error.
+    """
+
+    def __init__(self, id_type: str, value: str) -> None:
+        self.id_type = id_type
+        self.value = value
+        super().__init__(f"invalid {id_type} identifier: {value!r}")
+
+
+class IdentifierConflictError(LitsynthError):
+    """Two records carry different values for the same identifier type."""
+
+    def __init__(self, id_type: str, left: str, right: str) -> None:
+        self.id_type = id_type
+        self.left = left
+        self.right = right
+        super().__init__(f"conflicting {id_type} identifiers: {left!r} vs {right!r}")
+
+
+class RegistryError(LitsynthError):
+    """The paper registry could not complete an operation."""
