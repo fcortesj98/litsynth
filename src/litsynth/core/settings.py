@@ -40,6 +40,12 @@ class Settings(BaseSettings):
         validation_alias="LITSYNTH_CONTACT_EMAIL",
         description="Sent in API user agents where providers ask for one (OpenAlex, Unpaywall).",
     )
+    run_cost_cap_usd: Decimal = Field(
+        default=Decimal("1.00"),
+        ge=0,
+        validation_alias="LITSYNTH_RUN_COST_CAP_USD",
+        description="Per-run cap on hosted LLM spend in USD; 0 disables hosted calls (ADR 0006).",
+    )
     data_dir: Path = Field(
         default=Path("data"),
         validation_alias="LITSYNTH_DATA_DIR",

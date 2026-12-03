@@ -4,6 +4,8 @@ Every error raised on purpose by litsynth derives from `LitsynthError`, so calle
 the whole family at once.
 """
 
+from decimal import Decimal
+
 
 class LitsynthError(Exception):
     """Base class for all litsynth errors."""
@@ -72,4 +74,18 @@ class LLMAuthenticationError(LLMError):
             "The LLM endpoint rejected the request as unauthorized. The API key may be "
             "expired, revoked or not allowed to use this model: check or renew LLM_API_KEY. "
             f"({detail})"
+        )
+
+
+class BudgetExceededError(LLMError):
+    """The per-run cost cap was reached; the run stops before the next hosted LLM call."""
+
+    def __init__(self, cap_usd: Decimal, spent_usd: Decimal, agent: str) -> None:
+        self.cap_usd = cap_usd
+        self.spent_usd = spent_usd
+        self.agent = agent
+        super().__init__(
+            f"Per-run cost cap of ${cap_usd} reached (${spent_usd:.6f} spent): agent {agent!r} "
+            "was stopped before its next LLM call. Results so far are kept. Raise "
+            "LITSYNTH_RUN_COST_CAP_USD or switch the agent to a local Ollama model to continue."
         )
