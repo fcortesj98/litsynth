@@ -53,3 +53,23 @@ class AgentInputError(AgentError):
 
 class AgentOutputError(AgentError):
     """An agent returned something other than its ``output_model``."""
+
+
+class LLMError(LitsynthError):
+    """Base class for LLM backend errors."""
+
+
+class LLMConfigError(LLMError):
+    """The model configuration is incomplete or invalid."""
+
+
+class LLMAuthenticationError(LLMError):
+    """The LLM endpoint rejected the credentials (expired, revoked or not allowed)."""
+
+    def __init__(self, detail: str) -> None:
+        self.detail = detail
+        super().__init__(
+            "The LLM endpoint rejected the request as unauthorized. The API key may be "
+            "expired, revoked or not allowed to use this model: check or renew LLM_API_KEY. "
+            f"({detail})"
+        )

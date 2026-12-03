@@ -1,3 +1,4 @@
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,8 @@ ENV_VARS = (
     "LLM_BASE_URL",
     "LLM_API_KEY",
     "LLM_MODEL",
+    "LLM_PRICE_INPUT_PER_MTOK",
+    "LLM_PRICE_OUTPUT_PER_MTOK",
     "OLLAMA_BASE_URL",
     "LITSYNTH_CONTACT_EMAIL",
     "LITSYNTH_DATA_DIR",
@@ -77,9 +80,22 @@ def test_api_key_is_never_shown() -> None:
     assert "sk-secret-value" not in settings.model_dump_json()
 
 
+def test_reads_prices_as_decimals(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_PRICE_INPUT_PER_MTOK", "0.15")
+    monkeypatch.setenv("LLM_PRICE_OUTPUT_PER_MTOK", "0.6")
+    settings = load_settings()
+    assert settings.llm_price_input_per_mtok == Decimal("0.15")
+    assert settings.llm_price_output_per_mtok == Decimal("0.6")
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
-    [("LITSYNTH_CONTACT_EMAIL", "not-an-email"), ("LLM_BASE_URL", "not a url")],
+    [
+        ("LITSYNTH_CONTACT_EMAIL", "not-an-email"),
+        ("LLM_BASE_URL", "not a url"),
+        ("LLM_PRICE_INPUT_PER_MTOK", "-1"),
+        ("LLM_PRICE_OUTPUT_PER_MTOK", "cheap"),
+    ],
 )
 def test_invalid_values_are_rejected(
     monkeypatch: pytest.MonkeyPatch, name: str, value: str

@@ -6,6 +6,7 @@ Variable names match ``.env.example``. Empty values count as unset, so a copied
 """
 
 import re
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,10 @@ class Settings(BaseSettings):
     llm_base_url: HttpUrl | None = None
     llm_api_key: SecretStr | None = None
     llm_model: str | None = None
+    # USD per 1M tokens for the OpenAI-compatible endpoint. Required to use it, so the per-run
+    # cost cap can always be enforced (ADR 0005).
+    llm_price_input_per_mtok: Decimal | None = Field(default=None, ge=0)
+    llm_price_output_per_mtok: Decimal | None = Field(default=None, ge=0)
     ollama_base_url: HttpUrl = HttpUrl("http://localhost:11434")
     contact_email: str | None = Field(
         default=None,

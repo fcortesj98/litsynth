@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from litsynth.core.errors import AgentDependencyError, AgentInputError, AgentOutputError
 from litsynth.core.settings import Settings
+from litsynth.llm.errors import translate_llm_errors
 
 
 class AgentDeps(BaseModel):
@@ -88,9 +89,13 @@ class BaseAgent[InT: BaseModel, OutT: BaseModel](ABC):
         """Do the agent's work on validated input."""
 
     async def __call__(self, data: BaseModel | Mapping[str, Any]) -> OutT:
-        """Validate ``data`` against ``input_model``, run, and check the result type."""
+        """Validate ``data`` against ``input_model``, run, and check the result type.
+
+        Authentication failures from any LLM backend surface as `LLMAuthenticationError`.
+        """
         validated = self._validate_input(data)
-        result = await self.run(validated)
+        with translate_llm_errors():
+            result = await self.run(validated)
         if not isinstance(result, self.output_model):
             raise AgentOutputError(
                 f"agent {self.name!r} returned {type(result).__name__}, "
