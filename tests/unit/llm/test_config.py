@@ -10,7 +10,8 @@ REPO_CONFIG = Path(__file__).parents[3] / "config" / "models.yaml"
 
 def test_repository_models_config_is_valid() -> None:
     config = ModelsConfig.load(REPO_CONFIG)
-    assert config.default == ModelSpec(backend="openai_compatible", temperature=0)
+    assert config.default == ModelSpec(backend="openai_compatible")
+    assert config.default.temperature is None
     assert config.agents == {}
 
 

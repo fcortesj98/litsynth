@@ -24,7 +24,9 @@ class ModelSpec(BaseModel):
     backend: Backend = "openai_compatible"
     #: Model name. For ``openai_compatible`` it defaults to the ``LLM_MODEL`` setting.
     model: str | None = None
-    temperature: float = Field(default=0.0, ge=0, le=2)
+    #: Sent only when set. Unset means the model's own default; some reasoning models reject
+    #: any temperature other than their default.
+    temperature: float | None = Field(default=None, ge=0, le=2)
     max_tokens: int | None = Field(default=None, gt=0)
     timeout: float = Field(default=120.0, gt=0)
     max_retries: int = Field(default=2, ge=0)

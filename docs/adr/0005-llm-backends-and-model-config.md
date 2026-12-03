@@ -23,6 +23,11 @@ repository, so endpoints, keys, model names and prices must never be committed.
   `temperature`, `max_tokens`, `timeout`, `max_retries`) and optional per-agent overrides. Unset
   override fields inherit from `default`. An override that switches backend does not inherit the
   default's model name.
+- **Sampling parameters are sent only when set.** `temperature` (and `max_tokens`) default to
+  unset, so each model uses its own default. Reasoning models served through OpenAI-compatible
+  gateways typically reject any temperature other than their default while reasoning is active,
+  so a global `temperature: 0` would break them. Agents that need deterministic output set it
+  explicitly for a model that supports it.
 - **Environment-specific values live only in `.env`**: endpoint, key, model name, prices.
   `config/models.yaml` contains no such values.
 - **Prices are required for the hosted backend.** `LLM_PRICE_INPUT_PER_MTOK` and

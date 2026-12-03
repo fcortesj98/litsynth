@@ -6,9 +6,10 @@
 # backend: ollama            -> a local model served at OLLAMA_BASE_URL; set `model`.
 #
 # Fields: backend, model, temperature, max_tokens, timeout (seconds), max_retries.
+# temperature is sent only when set; leave it unset for reasoning models, which
+# typically accept only their default temperature.
 default:
   backend: openai_compatible
-  temperature: 0
 
 # Per-agent overrides; unset fields inherit from `default`.
 agents: {}

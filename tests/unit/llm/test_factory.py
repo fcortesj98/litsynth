@@ -2,6 +2,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from langchain_core.messages import HumanMessage
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 
@@ -29,12 +30,26 @@ def test_openai_compatible_backend() -> None:
     assert isinstance(model, ChatOpenAI)
     assert model.model_name == "test-model"
     assert model.openai_api_base == "https://llm.example.test/v1"
-    assert model.temperature == 0
     assert model.max_tokens == 100
     assert resolved.model_name == "test-model"
     assert resolved.pricing == ModelPricing(
         input_per_mtok=Decimal("0.25"), output_per_mtok=Decimal("1.5")
     )
+
+
+def _request_payload(model: ChatOpenAI) -> dict[str, Any]:
+    return model._get_request_payload([HumanMessage(content="hi")])
+
+
+def test_temperature_is_not_sent_unless_configured() -> None:
+    # Reasoning models reject any non-default temperature, so the default sends none.
+    unset = build_chat_model(ModelSpec(), settings(**HOSTED)).chat_model
+    assert isinstance(unset, ChatOpenAI)
+    assert "temperature" not in _request_payload(unset)
+
+    zero = build_chat_model(ModelSpec(temperature=0), settings(**HOSTED)).chat_model
+    assert isinstance(zero, ChatOpenAI)
+    assert _request_payload(zero)["temperature"] == 0
 
 
 def test_spec_model_overrides_llm_model_setting() -> None:

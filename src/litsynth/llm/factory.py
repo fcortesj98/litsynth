@@ -59,7 +59,9 @@ def build_chat_model(spec: ModelSpec, settings: Settings) -> ResolvedModel:
 
 
 def _common_kwargs(spec: ModelSpec) -> dict[str, Any]:
-    kwargs: dict[str, Any] = {"temperature": spec.temperature}
+    kwargs: dict[str, Any] = {}
+    if spec.temperature is not None:
+        kwargs["temperature"] = spec.temperature
     if spec.max_tokens is not None:
         kwargs["max_tokens"] = spec.max_tokens
     return kwargs
