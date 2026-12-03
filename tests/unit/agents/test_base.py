@@ -1,6 +1,7 @@
 from typing import Any
 
 import pytest
+from langchain_core.callbacks import BaseCallbackHandler, CallbackManager
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from pydantic import BaseModel
@@ -90,3 +91,42 @@ def test_non_generic_subclass_keeps_declared_models() -> None:
             return data
 
     assert Plain.input_model is BaseModel
+
+
+class _Recorder(BaseCallbackHandler):
+    def __init__(self) -> None:
+        self.starts = 0
+
+    def on_chat_model_start(self, *args: Any, **kwargs: Any) -> None:
+        self.starts += 1
+
+
+def _echo_with(llm: GenericFakeChatModel, *handlers: BaseCallbackHandler) -> EchoAgent:
+    return EchoAgent(AgentDeps(settings=Settings(_env_file=None), llm=llm, callbacks=handlers))
+
+
+def test_llm_without_callbacks_is_the_injected_model() -> None:
+    llm = GenericFakeChatModel(messages=iter([]))
+    assert _echo_with(llm).llm is llm
+
+
+@pytest.mark.parametrize("existing", ["none", "list", "manager"])
+def test_llm_runs_injected_callbacks(existing: str) -> None:
+    own, injected = _Recorder(), _Recorder()
+    callbacks: Any = {
+        "none": None,
+        "list": [own],
+        "manager": CallbackManager(handlers=[own], inheritable_handlers=[own]),
+    }[existing]
+    llm = GenericFakeChatModel(messages=iter([AIMessage(content="hi")]), callbacks=callbacks)
+
+    before = llm.callbacks
+    agent = _echo_with(llm, injected)
+    assert agent.llm is agent.llm  # attached once, then reused
+    agent.llm.invoke("x")
+
+    assert injected.starts == 1
+    assert own.starts == (0 if existing == "none" else 1)
+    assert llm.callbacks is before  # the injected model is not modified
+    if existing == "manager":
+        assert before.handlers == [own]

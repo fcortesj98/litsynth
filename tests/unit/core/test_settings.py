@@ -15,6 +15,7 @@ ENV_VARS = (
     "OLLAMA_BASE_URL",
     "LITSYNTH_CONTACT_EMAIL",
     "LITSYNTH_DATA_DIR",
+    "LITSYNTH_RUN_COST_CAP_USD",
 )
 
 
@@ -34,6 +35,7 @@ def test_defaults() -> None:
     assert str(settings.ollama_base_url) == "http://localhost:11434/"
     assert settings.contact_email is None
     assert settings.registry_path == Path("data") / "registry.sqlite3"
+    assert settings.run_cost_cap_usd == Decimal("1.00")
 
 
 def test_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -88,6 +90,11 @@ def test_reads_prices_as_decimals(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.llm_price_output_per_mtok == Decimal("0.6")
 
 
+def test_reads_run_cost_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LITSYNTH_RUN_COST_CAP_USD", "0.25")
+    assert load_settings().run_cost_cap_usd == Decimal("0.25")
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -95,6 +102,7 @@ def test_reads_prices_as_decimals(monkeypatch: pytest.MonkeyPatch) -> None:
         ("LLM_BASE_URL", "not a url"),
         ("LLM_PRICE_INPUT_PER_MTOK", "-1"),
         ("LLM_PRICE_OUTPUT_PER_MTOK", "cheap"),
+        ("LITSYNTH_RUN_COST_CAP_USD", "-0.01"),
     ],
 )
 def test_invalid_values_are_rejected(

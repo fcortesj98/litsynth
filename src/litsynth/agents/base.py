@@ -19,7 +19,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from typing import Any, ClassVar, Protocol, get_args, get_origin, runtime_checkable
 
-from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.callbacks import BaseCallbackHandler, BaseCallbackManager
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -76,13 +76,22 @@ class BaseAgent[InT: BaseModel, OutT: BaseModel](ABC):
 
     def __init__(self, deps: AgentDeps) -> None:
         self.deps = deps
+        self._llm: BaseChatModel | None = None
 
     @property
     def llm(self) -> BaseChatModel:
-        """The injected chat model; raises if none was provided."""
+        """The injected chat model, with ``deps.callbacks`` attached; raises if none was provided.
+
+        Attaching the callbacks to the model means every call it makes is tracked (e.g. by the
+        usage tracker), whichever way the agent invokes it.
+        """
         if self.deps.llm is None:
             raise AgentDependencyError(f"agent {self.name!r} needs an LLM but none was injected")
-        return self.deps.llm
+        if not self.deps.callbacks:
+            return self.deps.llm
+        if self._llm is None:
+            self._llm = _with_callbacks(self.deps.llm, self.deps.callbacks)
+        return self._llm
 
     @abstractmethod
     async def run(self, data: InT) -> OutT:
@@ -115,3 +124,16 @@ class BaseAgent[InT: BaseModel, OutT: BaseModel](ABC):
             return self.input_model.model_validate(data)  # type: ignore[return-value]
         except ValidationError as error:
             raise AgentInputError(f"invalid input for agent {self.name!r}: {error}") from error
+
+
+def _with_callbacks(
+    model: BaseChatModel, handlers: tuple[BaseCallbackHandler, ...]
+) -> BaseChatModel:
+    """A shallow copy of ``model`` that also runs ``handlers`` on every call."""
+    existing = model.callbacks
+    if isinstance(existing, BaseCallbackManager):
+        manager = existing.copy()
+        for handler in handlers:
+            manager.add_handler(handler, inherit=True)
+        return model.model_copy(update={"callbacks": manager})
+    return model.model_copy(update={"callbacks": [*(existing or ()), *handlers]})

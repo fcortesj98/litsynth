@@ -69,7 +69,8 @@ See [ADR 0004](adr/0004-agent-contract-and-plugins.md).
 - It is discovered from the `litsynth.agents` entry point group and enabled or disabled in
   `config/agents.yaml`, so it can be added or removed without editing graph code.
 - Its LLM, tools, settings and callbacks are injected through `AgentDeps`, never imported
-  globally, so tests can inject fake chat models and fake tools.
+  globally, so tests can inject fake chat models and fake tools (`litsynth.testing.fakes`).
+  `BaseAgent.llm` returns the model with the injected callbacks attached.
 - `litsynth.testing.contract.check_agent_contract` verifies the contract. The contract test
   suite runs it on every installed agent, and `litsynth.testing.agents.EchoAgent` is a minimal
   template.
@@ -82,9 +83,10 @@ retrieved documents, evidence records, the draft report and verification results
 models. Checkpointing allows a run to be resumed, and an optional human approval step pauses the
 run after screening (Phase 11).
 
-## 6. LLM layer — *factory current (Phase 2); cost tracking and embeddings planned*
+## 6. LLM layer — *current (Phase 2); embeddings planned*
 
-See [ADR 0005](adr/0005-llm-backends-and-model-config.md).
+See [ADR 0005](adr/0005-llm-backends-and-model-config.md) and
+[ADR 0006](adr/0006-cost-tracking-and-budget-cap.md).
 
 - `litsynth.llm.build_chat_model(spec, settings)` is a provider-agnostic factory built on
   `init_chat_model`. The model for each agent is set in `config/models.yaml` (a default plus
@@ -96,9 +98,13 @@ See [ADR 0005](adr/0005-llm-backends-and-model-config.md).
   - `ollama`: local open-weight models served by Ollama, priced at zero, for high-volume steps,
     offline work, or when the hosted budget is exhausted.
 - Embeddings use a local open-weight model (sentence-transformers or Ollama). *Planned for Phase 8.*
-- Per-token prices are configuration. Token usage and cost are tracked per agent and per run, and
-  a configurable per-run cost cap stops the run cleanly with a clear message. *Planned for 2c.*
-- System prompts are stable and placed first in each request so provider prompt caching works.
+- Per-token prices are configuration. A `UsageTracker` per run records token usage and cost per
+  agent through a callback injected into each agent (`tracker.handler(agent, pricing)`). Before
+  each call to a priced model it checks the per-run cap (`LITSYNTH_RUN_COST_CAP_USD`) and refuses
+  with `BudgetExceededError` once the cap is spent, so the run stops cleanly with a clear
+  message. Local Ollama models are never refused.
+- System prompts are stable and placed first in each request (`litsynth.llm.build_messages`) so
+  provider prompt caching works.
 - Authentication errors (HTTP 401/403, i.e. an expired or revoked key) surface as
   `LLMAuthenticationError`, with a message telling the user to check or renew `LLM_API_KEY`.
 
