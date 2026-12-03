@@ -1,0 +1,11 @@
+# Which agents are active.
+#
+# Agents are discovered from the "litsynth.agents" Python entry point group
+# (see docs/adr/0004-agent-contract-and-plugins.md).
+#
+# enabled: null  -> every discovered agent is active
+# enabled: [a, b] -> only these
+# disabled: [c]   -> everything else except these
+# Naming an agent that is not installed is an error, to catch typos.
+enabled: null
+disabled: []

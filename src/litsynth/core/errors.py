@@ -33,3 +33,23 @@ class IdentifierConflictError(LitsynthError):
 
 class RegistryError(LitsynthError):
     """The paper registry could not complete an operation."""
+
+
+class AgentError(LitsynthError):
+    """Base class for agent framework errors."""
+
+
+class AgentRegistrationError(AgentError):
+    """An agent class is invalid, unknown, or clashes with another registered agent."""
+
+
+class AgentDependencyError(AgentError):
+    """An agent was built or run without a dependency it needs (e.g. an LLM)."""
+
+
+class AgentInputError(AgentError):
+    """Input passed to an agent does not match its ``input_model``."""
+
+
+class AgentOutputError(AgentError):
+    """An agent returned something other than its ``output_model``."""
