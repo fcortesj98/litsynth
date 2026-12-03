@@ -58,14 +58,21 @@ on abstracts; full text is fetched only for the shortlist.
 | `litsynth.storage` | SQLite paper registry and the vector store interface | 1, 8 |
 | `litsynth.cli` | Command-line entry point | 3 |
 
-## 4. Agent contract and plug-in model — *planned (Phase 2)*
+## 4. Agent contract and plug-in model — *current (Phase 2)*
+
+See [ADR 0004](adr/0004-agent-contract-and-plugins.md).
 
 - Every agent lives in `src/litsynth/agents/<name>/` with its own `README.md`.
-- It declares typed Pydantic `Input` and `Output` models; agents never exchange untyped dicts.
-- It implements the base `Agent` protocol and is registered through configuration or a Python entry
-  point, so it can be added or removed without editing graph code.
-- Its LLM and tools are injected (dependency injection), never imported globally, so tests can
-  inject fake chat models and fake tools.
+- It satisfies the `litsynth.agents.Agent` protocol, usually by subclassing
+  `BaseAgent[InputModel, OutputModel]` and implementing `async run()`. Input is validated and
+  the output type checked at the boundary, so agents never exchange untyped dicts.
+- It is discovered from the `litsynth.agents` entry point group and enabled or disabled in
+  `config/agents.yaml`, so it can be added or removed without editing graph code.
+- Its LLM, tools, settings and callbacks are injected through `AgentDeps`, never imported
+  globally, so tests can inject fake chat models and fake tools.
+- `litsynth.testing.contract.check_agent_contract` verifies the contract. The contract test
+  suite runs it on every installed agent, and `litsynth.testing.agents.EchoAgent` is a minimal
+  template.
 - Deterministic work (deduplication, filtering, DOI routing, scoring arithmetic) is plain Python.
 
 ## 5. Graph state and data flow — *planned (Phases 3, 11)*
