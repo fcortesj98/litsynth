@@ -1,0 +1,18 @@
+# Which chat model each agent uses (see docs/adr/0005-llm-backends-and-model-config.md).
+#
+# backend: openai_compatible -> endpoint, key, model and prices come from .env
+#          (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, LLM_PRICE_INPUT_PER_MTOK,
+#           LLM_PRICE_OUTPUT_PER_MTOK). Never put those values in this file.
+# backend: ollama            -> a local model served at OLLAMA_BASE_URL; set `model`.
+#
+# Fields: backend, model, temperature, max_tokens, timeout (seconds), max_retries.
+# temperature is sent only when set; leave it unset for reasoning models, which
+# typically accept only their default temperature.
+default:
+  backend: openai_compatible
+
+# Per-agent overrides; unset fields inherit from `default`.
+agents: {}
+#  screening:
+#    backend: ollama
+#    model: qwen3:8b

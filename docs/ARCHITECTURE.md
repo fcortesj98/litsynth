@@ -82,20 +82,25 @@ retrieved documents, evidence records, the draft report and verification results
 models. Checkpointing allows a run to be resumed, and an optional human approval step pauses the
 run after screening (Phase 11).
 
-## 6. LLM layer — *planned (Phase 2)*
+## 6. LLM layer — *factory current (Phase 2); cost tracking and embeddings planned*
 
-- A provider-agnostic factory built on `init_chat_model`; the model for each agent is set in
-  `config/models.yaml`, never hard-coded.
+See [ADR 0005](adr/0005-llm-backends-and-model-config.md).
+
+- `litsynth.llm.build_chat_model(spec, settings)` is a provider-agnostic factory built on
+  `init_chat_model`. The model for each agent is set in `config/models.yaml` (a default plus
+  per-agent overrides), never hard-coded.
 - Backends, switchable by configuration alone:
-  - any OpenAI-compatible endpoint, configured through `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`;
-  - local open-weight models served by Ollama, for high-volume steps, offline work, or when the
-    hosted budget is exhausted.
-- Embeddings use a local open-weight model (sentence-transformers or Ollama).
-- Per-token prices are configuration. Token usage and cost are tracked per agent and per run, and a
-  configurable per-run cost cap stops the run cleanly with a clear message.
+  - `openai_compatible`: any OpenAI-compatible endpoint, configured through `LLM_BASE_URL`,
+    `LLM_API_KEY`, `LLM_MODEL` and the required `LLM_PRICE_INPUT_PER_MTOK` /
+    `LLM_PRICE_OUTPUT_PER_MTOK`;
+  - `ollama`: local open-weight models served by Ollama, priced at zero, for high-volume steps,
+    offline work, or when the hosted budget is exhausted.
+- Embeddings use a local open-weight model (sentence-transformers or Ollama). *Planned for Phase 8.*
+- Per-token prices are configuration. Token usage and cost are tracked per agent and per run, and
+  a configurable per-run cost cap stops the run cleanly with a clear message. *Planned for 2c.*
 - System prompts are stable and placed first in each request so provider prompt caching works.
-- Authentication errors (expired or revoked key) fail with a message telling the user to check or
-  renew their key.
+- Authentication errors (HTTP 401/403, i.e. an expired or revoked key) surface as
+  `LLMAuthenticationError`, with a message telling the user to check or renew `LLM_API_KEY`.
 
 ## 7. Source layer — *planned (Phase 4)*
 
