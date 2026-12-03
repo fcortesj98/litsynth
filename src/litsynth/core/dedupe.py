@@ -110,6 +110,16 @@ def _merge_by_title(groups: list[list[Paper]]) -> list[list[Paper]]:
     return clusters
 
 
+def is_title_match(a: Paper, b: Paper) -> bool:
+    """True if two records are the same work by the title rule of ADR 0002.
+
+    Same non-empty normalized title, years at most one apart, matching first-author surnames,
+    and no conflicting identifiers. Used across runs by the paper registry.
+    """
+    title = normalize_title(a.title)
+    return bool(title) and title == normalize_title(b.title) and _same_work(a, b)
+
+
 def _same_work(a: Paper, b: Paper) -> bool:
     """Title-match guard: compatible years and first authors, no conflicting identifiers."""
     if a.year is not None and b.year is not None and abs(a.year - b.year) > 1:

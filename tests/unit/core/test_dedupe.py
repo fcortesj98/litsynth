@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from litsynth.core.dedupe import deduplicate, merge_papers
+from litsynth.core.dedupe import deduplicate, is_title_match, merge_papers
 from litsynth.core.models import Author, Paper, PaperIds
 
 TITLE = "Attention Is All You Need"
@@ -101,6 +101,13 @@ def test_title_match_tolerates_missing_or_reordered_metadata(
     first: dict[str, Any], second: dict[str, Any]
 ) -> None:
     assert len(deduplicate([paper(**first), paper(**second)])) == 1
+
+
+def test_is_title_match() -> None:
+    assert is_title_match(paper(year=2017), paper("attention is all you need!", year=2018))
+    assert not is_title_match(paper(), paper("Another title"))
+    assert not is_title_match(paper(year=2017), paper(year=2020))
+    assert not is_title_match(paper("???"), paper("???"))
 
 
 def test_titles_without_words_are_never_title_matched() -> None:
