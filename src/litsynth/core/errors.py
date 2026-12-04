@@ -114,3 +114,7 @@ class ScreeningCoverageError(ScreeningError):
         super().__init__(
             "screening batch must return exactly one judgement per paper; " + "; ".join(problems)
         )
+
+
+class PipelineConfigError(AgentError):
+    """``config/pipeline.yaml`` is invalid, or names an agent that cannot serve its stage."""

@@ -1,0 +1,20 @@
+# Which agent runs each pipeline stage, and the screening settings.
+#
+# Every stage needs an agent that takes the stage's input model and returns its output model
+# (see docs/adr/0007-pipeline-stages.md). The stub_* agents are deterministic placeholders
+# with no LLM; later phases replace them one line at a time.
+stages:
+  search: stub_search
+  screen: stub_screen
+  retrieve: stub_retrieve
+  extract: stub_extract
+  synthesize: stub_synthesize
+  verify: stub_verify
+
+# The two screening passes (docs/screening-method.md).
+screening:
+  abstract_batch_size: 20     # papers per model call on abstracts
+  full_batch_size: 3          # papers per model call on full text
+  max_full_text: 30           # most papers whose full text is retrieved and re-screened
+  title_rule: true            # pre-filter rejects errata/editorials by title (no abstract only)
+  extra_generic_subjects: []  # extra words to drop from subjects, e.g. [maintenance]
