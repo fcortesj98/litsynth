@@ -89,3 +89,28 @@ class BudgetExceededError(LLMError):
             "was stopped before its next LLM call. Results so far are kept. Raise "
             "LITSYNTH_RUN_COST_CAP_USD or switch the agent to a local Ollama model to continue."
         )
+
+
+class ScreeningError(LitsynthError):
+    """Base class for screening errors."""
+
+
+class ScreeningCoverageError(ScreeningError):
+    """A screening batch did not return exactly one judgement per submitted paper."""
+
+    def __init__(self, missing: list[str], unexpected: list[str], duplicated: list[str]) -> None:
+        self.missing = missing
+        self.unexpected = unexpected
+        self.duplicated = duplicated
+        problems = [
+            f"{label}: {', '.join(keys)}"
+            for label, keys in (
+                ("missing", missing),
+                ("unexpected", unexpected),
+                ("duplicated", duplicated),
+            )
+            if keys
+        ]
+        super().__init__(
+            "screening batch must return exactly one judgement per paper; " + "; ".join(problems)
+        )
