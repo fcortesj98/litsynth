@@ -1,0 +1,15 @@
+# Scholarly sources searched by the pipeline (docs/adr/0009-source-layer.md).
+#
+# Direct clients for open sources. Rates are conservative defaults that respect each
+# provider's documented limits; API keys and the contact email belong in .env, never here.
+sources:
+  openalex:
+    rate_per_second: 5
+  crossref:
+    rate_per_second: 5
+  arxiv:
+    rate_per_second: 0.33     # arXiv asks for at most one request every 3 seconds
+  semantic_scholar:
+    rate_per_second: 1        # shared public rate; set SEMANTIC_SCHOLAR_API_KEY for your own
+  hal:
+    rate_per_second: 2

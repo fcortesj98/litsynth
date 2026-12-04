@@ -118,3 +118,16 @@ class ScreeningCoverageError(ScreeningError):
 
 class PipelineConfigError(AgentError):
     """``config/pipeline.yaml`` is invalid, or names an agent that cannot serve its stage."""
+
+
+class SourceError(LitsynthError):
+    """A scholarly source could not answer a query (network, HTTP or parse failure)."""
+
+    def __init__(self, source: str, detail: str) -> None:
+        self.source = source
+        self.detail = detail
+        super().__init__(f"source {source!r} failed: {detail}")
+
+
+class SourceConfigError(LitsynthError):
+    """``config/sources.yaml`` is invalid."""

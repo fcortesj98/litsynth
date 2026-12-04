@@ -9,6 +9,7 @@ Test layout:
 """
 
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
@@ -30,3 +31,19 @@ def require_settings() -> Callable[..., Settings]:
         return settings
 
     return load
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def fixture_text() -> Callable[..., str]:
+    """Read a recorded response from ``tests/fixtures``.
+
+    Usage: ``fixture_text("sources", "openalex", "works.json")``.
+    """
+
+    def read(*parts: str) -> str:
+        return FIXTURES.joinpath(*parts).read_text(encoding="utf-8")
+
+    return read

@@ -60,7 +60,7 @@ scored 3 or more.
 | `litsynth.agents` | One subpackage per agent, the base `Agent` contract, the registry and the stage contracts | 2, 3 |
 | `litsynth.screening` | Screening judgement and decision models, and the deterministic screening rules | 3 |
 | `litsynth.graph` | LangGraph state, nodes, wiring and the run entry point (checkpointing in Phase 11) | 3, 11 |
-| `litsynth.sources` | MCP client configuration and thin direct API clients | 4 |
+| `litsynth.sources` | `Source` interface, HTTP access (rate limits, retries), source config, direct clients and MCP sources | 4 |
 | `litsynth.mcp_servers` | Custom FastMCP servers (e.g. the full-text resolver) | 5 |
 | `litsynth.storage` | SQLite paper registry and the vector store interface | 1, 8 |
 | `litsynth.output` | Report rendering (Markdown now; BibTeX, PDF and docx in Phase 12) | 3, 12 |
@@ -137,14 +137,22 @@ See [ADR 0005](adr/0005-llm-backends-and-model-config.md) and
 - Authentication errors (HTTP 401/403, i.e. an expired or revoked key) surface as
   `LLMAuthenticationError`, with a message telling the user to check or renew `LLM_API_KEY`.
 
-## 7. Source layer — *planned (Phase 4)*
+## 7. Source layer — *in progress (Phase 4)*
 
-- MCP servers are declared in YAML and loaded through `MultiServerMCPClient`. Any tool that offers
-  unauthorized full-text access is disabled in configuration.
-- Thin direct clients are used where an MCP server is missing or insufficient.
-- Clients implement rate limiting and exponential backoff, and respect publisher TDM terms and
-  documented limits.
-- A contact email is sent in the user agent where providers ask for one (OpenAlex, Unpaywall).
+See [ADR 0009](adr/0009-source-layer.md).
+
+- Every source implements the `Source` protocol (`name`, `async search(SourceQuery) -> list[Paper]`)
+  and raises `SourceError` when it cannot answer, so a run can continue with the other sources.
+- Typed direct clients cover the open sources (OpenAlex, Crossref, arXiv, Semantic Scholar, HAL)
+  and map their metadata (publication type, retraction, peer review, open access) into `Paper`.
+- Any MCP server declared in `config/sources.yaml` becomes a source without code, through
+  `MultiServerMCPClient`, a tool allow-list and a generic result parser. A built-in deny-list
+  disables unauthorized full-text tools (Sci-Hub and similar) whatever the configuration says.
+- All HTTP goes through `litsynth.sources.http.SourceHttp`: a shared `httpx.AsyncClient` (proxy
+  variables honoured), a per-source rate limiter, and retries with exponential backoff and
+  jitter on 429, 5xx and timeouts, honouring `Retry-After`.
+- `config/sources.yaml` sets each source's rate, retries and timeout. A contact email is sent in
+  the user agent when `LITSYNTH_CONTACT_EMAIL` is set (OpenAlex, Unpaywall ask for one).
 - All publisher and API keys are optional; features degrade gracefully (e.g. "abstract only").
 
 ## 8. Full-text resolution — *planned (Phase 5)*
