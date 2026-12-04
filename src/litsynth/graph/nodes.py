@@ -1,0 +1,193 @@
+"""Graph nodes. Agents do the stage work; batching, coverage and screening rules are plain Python.
+
+Every node returns only the state fields it updates. A `BudgetExceededError` is turned into
+``stopped`` so the run ends cleanly with its partial results; other errors propagate.
+"""
+
+from collections.abc import Awaitable, Callable, Sequence
+from functools import wraps
+from typing import Any, Protocol
+
+from litsynth.agents.base import Agent
+from litsynth.agents.pipeline import ScreeningSettings
+from litsynth.agents.stages import (
+    ExtractInput,
+    ExtractOutput,
+    RetrieveInput,
+    RetrieveOutput,
+    ScreenInput,
+    ScreenItem,
+    ScreenOutput,
+    SearchInput,
+    SearchOutput,
+    StageName,
+    SynthesizeInput,
+    SynthesizeOutput,
+    VerifyInput,
+    VerifyOutput,
+)
+from litsynth.core.dedupe import deduplicate
+from litsynth.core.errors import BudgetExceededError
+from litsynth.core.models import Document, Paper
+from litsynth.graph.state import RunState, StopReason
+from litsynth.screening.models import ScreeningDecision, ScreeningStage
+from litsynth.screening.rules import check_coverage, finalize, judge, prefilter
+
+Update = dict[str, Any]
+
+
+class Node(Protocol):
+    """A graph node: takes the state, returns the fields it updates."""
+
+    def __call__(self, state: RunState) -> Awaitable[Update]: ...
+
+
+def _batches[T](items: Sequence[T], size: int) -> list[Sequence[T]]:
+    return [items[i : i + size] for i in range(0, len(items), size)]
+
+
+def _stoppable(name: str, node: Callable[[RunState, Update], Awaitable[Update]]) -> Node:
+    """Run ``node``; on a budget stop, keep the partial ``update`` and record the stop."""
+
+    @wraps(node)
+    async def run(state: RunState) -> Update:
+        update: Update = {}
+        try:
+            return await node(state, update)
+        except BudgetExceededError as error:
+            return update | {"stopped": StopReason(node=name, message=str(error))}
+
+    return run
+
+
+class PipelineNodes:
+    """The node functions of one run, bound to its agents and screening settings."""
+
+    def __init__(self, agents: dict[StageName, Agent], screening: ScreeningSettings) -> None:
+        self.agents = agents
+        self.screening = screening
+
+    def all(self) -> dict[str, Node]:
+        return {
+            "search": _stoppable("search", self._search),
+            "dedupe": _stoppable("dedupe", self._dedupe),
+            "prefilter": _stoppable("prefilter", self._prefilter),
+            "screen_abstract": _stoppable("screen_abstract", self._screen_abstract),
+            "retrieve": _stoppable("retrieve", self._retrieve),
+            "screen_full": _stoppable("screen_full", self._screen_full),
+            "extract": _stoppable("extract", self._extract),
+            "synthesize": _stoppable("synthesize", self._synthesize),
+            "verify": _stoppable("verify", self._verify),
+        }
+
+    async def _search(self, state: RunState, update: Update) -> Update:
+        data = SearchInput(brief=state.brief, max_results=state.max_results)
+        output = await self.agents["search"](data)
+        assert isinstance(output, SearchOutput)  # noqa: S101 - guaranteed by BaseAgent/check_pipeline
+        return {"candidates": output.papers}
+
+    async def _dedupe(self, state: RunState, update: Update) -> Update:
+        return {"papers": tuple(deduplicate(state.candidates))}
+
+    async def _prefilter(self, state: RunState, update: Update) -> Update:
+        decisions = dict(state.decisions)
+        for paper in state.papers:
+            decision = prefilter(paper, state.brief, title_rule=self.screening.title_rule)
+            if decision is not None:
+                decisions[paper.key] = decision
+        return {"decisions": decisions}
+
+    async def _screen(
+        self,
+        state: RunState,
+        update: Update,
+        items: list[ScreenItem],
+        stage: ScreeningStage,
+        batch_size: int,
+    ) -> dict[str, ScreeningDecision]:
+        """Screen ``items`` batch by batch, keeping finished batches in ``update`` as it goes."""
+        decisions = dict(state.decisions)
+        update["decisions"] = decisions
+        for batch in _batches(items, batch_size):
+            output = await self.agents["screen"](
+                ScreenInput(brief=state.brief, stage=stage, items=tuple(batch))
+            )
+            assert isinstance(output, ScreenOutput)  # noqa: S101
+            check_coverage([item.paper.key for item in batch], output.judgements)
+            by_key = {item.paper.key: item.paper for item in batch}
+            for judgement in output.judgements:
+                decisions[judgement.key] = judge(
+                    judgement,
+                    by_key[judgement.key],
+                    state.brief,
+                    stage=stage,
+                    extra_generic_subjects=self.screening.extra_generic_subjects,
+                )
+        return decisions
+
+    async def _screen_abstract(self, state: RunState, update: Update) -> Update:
+        items = [ScreenItem(paper=p) for p in state.papers if p.key not in state.decisions]
+        await self._screen(state, update, items, "abstract", self.screening.abstract_batch_size)
+        return update
+
+    async def _retrieve(self, state: RunState, update: Update) -> Update:
+        shortlist = sorted(
+            state.papers_with("shortlisted"),
+            key=lambda p: -state.decisions[p.key].relevance,
+        )[: self.screening.max_full_text]
+        if not shortlist:
+            return {"documents": ()}
+        output = await self.agents["retrieve"](RetrieveInput(papers=tuple(shortlist)))
+        assert isinstance(output, RetrieveOutput)  # noqa: S101
+        return {"documents": tuple(d for d in output.documents if d.text is not None)}
+
+    async def _screen_full(self, state: RunState, update: Update) -> Update:
+        texts = {d.paper_key: d.text for d in state.documents}
+        items = [
+            ScreenItem(paper=p, text=texts[p.key])
+            for p in state.papers_with("shortlisted")
+            if p.key in texts
+        ]
+        decisions = await self._screen(state, update, items, "full", self.screening.full_batch_size)
+        for key, decision in decisions.items():
+            decisions[key] = finalize(decision, has_text=key in texts)
+        return update
+
+    async def _extract(self, state: RunState, update: Update) -> Update:
+        included = state.papers_with("accepted", "no_pdf")
+        retrieved = {d.paper_key: d for d in state.documents}
+        documents = tuple(
+            retrieved.get(p.key) or _abstract_document(p)
+            for p in included
+            if p.key in retrieved or p.abstract
+        )
+        update["documents"] = documents
+        output = await self.agents["extract"](
+            ExtractInput(brief=state.brief, papers=tuple(included), documents=documents)
+        )
+        assert isinstance(output, ExtractOutput)  # noqa: S101
+        return update | {"evidence": output.evidence}
+
+    async def _synthesize(self, state: RunState, update: Update) -> Update:
+        data = SynthesizeInput(
+            brief=state.brief,
+            papers=tuple(state.papers_with("accepted", "no_pdf")),
+            evidence=state.evidence,
+        )
+        output = await self.agents["synthesize"](data)
+        assert isinstance(output, SynthesizeOutput)  # noqa: S101
+        return {"report": output.report}
+
+    async def _verify(self, state: RunState, update: Update) -> Update:
+        assert state.report is not None  # noqa: S101 - synthesize always sets it
+        data = VerifyInput(report=state.report, evidence=state.evidence, documents=state.documents)
+        output = await self.agents["verify"](data)
+        assert isinstance(output, VerifyOutput)  # noqa: S101
+        return {"report": output.report}
+
+
+def _abstract_document(paper: Paper) -> Document:
+    """A paper whose text was not retrieved (``no_pdf``) is extracted from its abstract."""
+    return Document(
+        paper_key=paper.key, status="abstract_only", text=paper.abstract, route="abstract"
+    )

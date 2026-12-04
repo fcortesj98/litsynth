@@ -141,8 +141,12 @@ def judge(
     brief: ResearchBrief,
     *,
     stage: ScreeningStage,
+    extra_generic_subjects: Iterable[str] = (),
 ) -> ScreeningDecision:
-    """Derive the decision for one judgement. A score of 3-5 gives ``shortlisted``."""
+    """Derive the decision for one judgement. A score of 3-5 gives ``shortlisted``.
+
+    ``extra_generic_subjects`` (from ``config/pipeline.yaml``) are dropped from the subjects.
+    """
     if judgement.key != paper.key:
         raise ValueError(f"judgement for {judgement.key!r} applied to paper {paper.key!r}")
     relevance = judgement.relevance
@@ -163,7 +167,8 @@ def judge(
             status = "ambiguous"
             overrides.append("publication year unknown, so the period cannot be checked")
 
-    subjects, notes = judgement.subjects, list(judgement.cleanup)
+    subjects, extra_notes = clean_subjects(judgement.subjects, extra_generic_subjects)
+    notes = [*judgement.cleanup, *extra_notes]
     if not subjects:
         fallback = [value for value in (brief.subject, brief.domain) if value]
         subjects = clean_subjects(fallback)[0]
