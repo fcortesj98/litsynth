@@ -1,7 +1,9 @@
 # Recorded source responses
 
-Real public responses from the open scholarly APIs, trimmed to a few records, used by the
-unit tests through the `fixture_text` fixture (`tests/conftest.py`). One folder per source.
+Real MCP tool results from the servers in `config/sources.yaml`, trimmed to a few records with
+abstracts cut short, used by the unit tests through the `fixture_text` fixture
+(`tests/conftest.py`). One folder per server; one file per tool, in the shape of an MCP
+`CallToolResult` (`content`, `structuredContent`, `isError`).
 
 When recording a new one:
 

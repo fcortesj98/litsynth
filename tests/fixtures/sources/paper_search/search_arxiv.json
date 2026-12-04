@@ -1,0 +1,72 @@
+{
+ "content": [
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"2506.06962v3\",\n  \"title\": \"AR-RAG: Autoregressive Retrieval Augmentation for Image Generation\",\n  \"authors\": \"Jingyuan Qi; Zhiyang Xu; Qifan Wang; Lifu Huang\",\n  \"abstract\": \"We introduce Autoregressive Retrieval Augmentation (AR-RAG), a novel paradigm that enhances image generation by autoregressively incorporating knearest neighbor retrievals at the patch level. Unlike prior methods that perform a single, static retrieval before generation and condition the entire ...\",\n  \"doi\": \"\",\n  \"published_date\": \"2025-06-08T01:33:05\",\n  \"pdf_url\": \"https://arxiv.org/pdf/2506.06962v3\",\n  \"url\": \"http://arxiv.org/abs/2506.06962v3\",\n  \"source\": \"arxiv\",\n  \"updated_date\": \"2025-06-14T00:40:34\",\n  \"categories\": \"cs.CV\",\n  \"keywords\": \"\",\n  \"citations\": 0,\n  \"references\": \"\",\n  \"extra\": \"\"\n}"
+  },
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"2504.13684v1\",\n  \"title\": \"Intelligent Interaction Strategies for Context-Aware Cognitive Augmentation\",\n  \"authors\": \"Xiangrong; Zhu; Yuan Xu; Tianjian Liu; Jingwei Sun; Yu Zhang; Xin Tong\",\n  \"abstract\": \"Human cognition is constrained by processing limitations, leading to cognitive overload and inefficiencies in knowledge synthesis and decision-making. Large Language Models (LLMs) present an opportunity for cognitive augmentation, but their current reactive nature limits their real-world ...\",\n  \"doi\": \"\",\n  \"published_date\": \"2025-04-18T13:35:21\",\n  \"pdf_url\": \"https://arxiv.org/pdf/2504.13684v1\",\n  \"url\": \"http://arxiv.org/abs/2504.13684v1\",\n  \"source\": \"arxiv\",\n  \"updated_date\": \"2025-04-18T13:35:21\",\n  \"categories\": \"cs.HC\",\n  \"keywords\": \"\",\n  \"citations\": 0,\n  \"references\": \"\",\n  \"extra\": \"\"\n}"
+  },
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"2504.17204v1\",\n  \"title\": \"Factually: Exploring Wearable Fact-Checking for Augmented Truth Discernment\",\n  \"authors\": \"Chitralekha Gupta; Hanjun Wu; Praveen Sasikumar; Shreyas Sridhar; Priambudi Bagaskara; Suranga Nanayakkara\",\n  \"abstract\": \"Wearable devices are transforming human capabilities by seamlessly augmenting cognitive functions. In this position paper, we propose a voice-based, interactive learning companion designed to amplify and extend cognitive abilities through informal learning. Our vision is threefold: (1) to enable ...\",\n  \"doi\": \"\",\n  \"published_date\": \"2025-04-24T02:29:50\",\n  \"pdf_url\": \"https://arxiv.org/pdf/2504.17204v1\",\n  \"url\": \"http://arxiv.org/abs/2504.17204v1\",\n  \"source\": \"arxiv\",\n  \"updated_date\": \"2025-04-24T02:29:50\",\n  \"categories\": \"cs.HC; cs.ET\",\n  \"keywords\": \"\",\n  \"citations\": 0,\n  \"references\": \"\",\n  \"extra\": \"\"\n}"
+  }
+ ],
+ "structuredContent": {
+  "result": [
+   {
+    "paper_id": "2506.06962v3",
+    "title": "AR-RAG: Autoregressive Retrieval Augmentation for Image Generation",
+    "authors": "Jingyuan Qi; Zhiyang Xu; Qifan Wang; Lifu Huang",
+    "abstract": "We introduce Autoregressive Retrieval Augmentation (AR-RAG), a novel paradigm that enhances image generation by autoregressively incorporating knearest neighbor retrievals at the patch level. Unlike prior methods that perform a single, static retrieval before generation and condition the entire ...",
+    "doi": "",
+    "published_date": "2025-06-08T01:33:05",
+    "pdf_url": "https://arxiv.org/pdf/2506.06962v3",
+    "url": "http://arxiv.org/abs/2506.06962v3",
+    "source": "arxiv",
+    "updated_date": "2025-06-14T00:40:34",
+    "categories": "cs.CV",
+    "keywords": "",
+    "citations": 0,
+    "references": "",
+    "extra": ""
+   },
+   {
+    "paper_id": "2504.13684v1",
+    "title": "Intelligent Interaction Strategies for Context-Aware Cognitive Augmentation",
+    "authors": "Xiangrong; Zhu; Yuan Xu; Tianjian Liu; Jingwei Sun; Yu Zhang; Xin Tong",
+    "abstract": "Human cognition is constrained by processing limitations, leading to cognitive overload and inefficiencies in knowledge synthesis and decision-making. Large Language Models (LLMs) present an opportunity for cognitive augmentation, but their current reactive nature limits their real-world ...",
+    "doi": "",
+    "published_date": "2025-04-18T13:35:21",
+    "pdf_url": "https://arxiv.org/pdf/2504.13684v1",
+    "url": "http://arxiv.org/abs/2504.13684v1",
+    "source": "arxiv",
+    "updated_date": "2025-04-18T13:35:21",
+    "categories": "cs.HC",
+    "keywords": "",
+    "citations": 0,
+    "references": "",
+    "extra": ""
+   },
+   {
+    "paper_id": "2504.17204v1",
+    "title": "Factually: Exploring Wearable Fact-Checking for Augmented Truth Discernment",
+    "authors": "Chitralekha Gupta; Hanjun Wu; Praveen Sasikumar; Shreyas Sridhar; Priambudi Bagaskara; Suranga Nanayakkara",
+    "abstract": "Wearable devices are transforming human capabilities by seamlessly augmenting cognitive functions. In this position paper, we propose a voice-based, interactive learning companion designed to amplify and extend cognitive abilities through informal learning. Our vision is threefold: (1) to enable ...",
+    "doi": "",
+    "published_date": "2025-04-24T02:29:50",
+    "pdf_url": "https://arxiv.org/pdf/2504.17204v1",
+    "url": "http://arxiv.org/abs/2504.17204v1",
+    "source": "arxiv",
+    "updated_date": "2025-04-24T02:29:50",
+    "categories": "cs.HC; cs.ET",
+    "keywords": "",
+    "citations": 0,
+    "references": "",
+    "extra": ""
+   }
+  ]
+ },
+ "isError": false
+}

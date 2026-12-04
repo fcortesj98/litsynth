@@ -1,0 +1,10 @@
+{
+ "content": [
+  {
+   "type": "text",
+   "text": "Error executing tool search_semantic: Semantic Scholar API request failed (rate_limited, HTTP 429): Too many requests. Set SEMANTIC_SCHOLAR_API_KEY for higher limits."
+  }
+ ],
+ "structuredContent": null,
+ "isError": true
+}
