@@ -10,6 +10,7 @@ See ``docs/screening-method.md`` and ``docs/adr/0008-screening-method.md``.
 """
 
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Sequence
 
@@ -23,6 +24,7 @@ from litsynth.screening.models import (
     ScreeningStatus,
     SourceType,
     Tier,
+    clean_subjects,
 )
 
 #: Lowest score that is shortlisted for full-text reading.
@@ -36,22 +38,74 @@ CONFIDENCE: dict[SourceType, Confidence] = {
     "other": "low",
 }
 
-_NOT_RESEARCH_TITLE = re.compile(
-    r"^\W*(erratum|errata|corrigendum|corrigenda|correction to\b|retraction\b|retracted\b"
-    r"|withdrawn\b|expression of concern|editorial\b)",
-    re.IGNORECASE,
+#: Publication types (as normalized by `Paper`) that are never research contributions.
+NON_RESEARCH_TYPES = frozenset(
+    {
+        "correction",
+        "corrigendum",
+        "editorial",
+        "erratum",
+        "expression_of_concern",
+        "retraction",
+        "retraction_notice",
+        "withdrawal",
+    }
 )
 
+#: A title-only match rejects a paper only if its abstract is shorter than this (in words):
+#: real errata and editorials rarely have one, so a paper with a real abstract goes to the model.
+SUBSTANTIAL_ABSTRACT_WORDS = 50
 
-def prefilter(paper: Paper, brief: ResearchBrief) -> ScreeningDecision | None:
-    """Reject ``paper`` from metadata alone, or return ``None`` to send it to the model."""
+_NOT_RESEARCH_TITLE = re.compile(
+    r"^(?:erratum|errata|corrigendum|corrigenda|correction|notice of retraction"
+    r"|retraction notice|retraction note|retraction|retracted article|retracted|withdrawal"
+    r"|withdrawn|expression of concern|editorial note|editorial|rectificatif|berichtigung"
+    r"|fe de erratas?|correcci\u00f3n|corre\u00e7\u00e3o)"
+    r"(?:\s*[:.\])\-\u2013\u2014\"'\u201d\u2019\u00bb]|\s+(?:to|of|for|on|zu|au|de)\b|$)",
+    re.IGNORECASE,
+)
+_MARKUP = re.compile(r"<[^>]+>")
+_LEADING_PUNCTUATION = re.compile(r"^[\W_]+")
+_SPACES = re.compile(r"\s+")
+
+
+def normalize_title(title: str) -> str:
+    """Title prepared for pattern matching: NFKC, no markup, no leading brackets or quotes."""
+    text = _MARKUP.sub(" ", unicodedata.normalize("NFKC", title))
+    return _SPACES.sub(" ", _LEADING_PUNCTUATION.sub("", text)).strip()
+
+
+def looks_like_non_research_title(title: str) -> bool:
+    """True if the title starts like an erratum, retraction notice or editorial."""
+    return _NOT_RESEARCH_TITLE.match(normalize_title(title)) is not None
+
+
+def _has_substantial_abstract(paper: Paper) -> bool:
+    return len((paper.abstract or "").split()) >= SUBSTANTIAL_ABSTRACT_WORDS
+
+
+def prefilter(
+    paper: Paper, brief: ResearchBrief, *, title_rule: bool = True
+) -> ScreeningDecision | None:
+    """Reject ``paper`` from metadata alone, or return ``None`` to send it to the model.
+
+    Only near-certain cases are rejected, because a wrong rejection is never reviewed: the
+    period, a retraction flag, a non-research publication type, and (if ``title_rule``) a
+    title that starts like an erratum or editorial on a paper without a substantial abstract.
+    """
     reason: str | None = None
     if brief.since is not None and paper.year is not None and paper.year < brief.since.year:
         reason = f"Published in {paper.year}, outside the period (since {brief.since})."
     elif paper.is_retracted:
         reason = "The paper is retracted."
-    elif _NOT_RESEARCH_TITLE.match(paper.title):
-        reason = "Erratum, retraction notice or editorial, not a research contribution."
+    elif paper.publication_type in NON_RESEARCH_TYPES:
+        reason = f"Publication type '{paper.publication_type}' is not a research contribution."
+    elif (
+        title_rule
+        and looks_like_non_research_title(paper.title)
+        and not _has_substantial_abstract(paper)
+    ):
+        reason = "Title marks an erratum, retraction notice or editorial, with no abstract."
     if reason is None:
         return None
     return ScreeningDecision(
@@ -109,6 +163,16 @@ def judge(
             status = "ambiguous"
             overrides.append("publication year unknown, so the period cannot be checked")
 
+    subjects, notes = judgement.subjects, list(judgement.cleanup)
+    if not subjects:
+        fallback = [value for value in (brief.subject, brief.domain) if value]
+        subjects = clean_subjects(fallback)[0]
+        notes.append(
+            "no specific subject returned; used the brief's subject"
+            if subjects
+            else "no specific subject returned"
+        )
+
     source_type = effective_type(paper, judgement.type)
     return ScreeningDecision(
         key=judgement.key,
@@ -121,9 +185,10 @@ def judge(
         type=source_type,
         confidence=CONFIDENCE[source_type],
         tier=tier_for(relevance) if status == "shortlisted" else None,
-        subjects=judgement.subjects,
+        subjects=subjects,
         conditions=judgement.conditions,
         overrides=tuple(overrides),
+        notes=tuple(notes),
     )
 
 

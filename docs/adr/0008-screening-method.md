@@ -27,8 +27,14 @@ Adopt the 0–5 relevance method described in [`docs/screening-method.md`](../sc
   - the confidence, from the type;
   - the tier, from the score;
   - the final `accepted` / `no_pdf` status, once retrieval is known.
-- **A metadata pre-filter runs before any LLM call.** It rejects papers outside the period,
-  retracted papers, and errata or editorials detected from their titles.
+- **A metadata pre-filter runs before any LLM call, and rejects only near-certain cases**,
+  because its mistakes are never reviewed: papers outside the period, retracted papers, and
+  non-research publication types reported by the source. A title pattern for errata and
+  editorials is only a fallback: it rejects a paper only if the paper also has no
+  substantial abstract, and it can be turned off.
+- **Strict on the decision, lenient on cosmetics.** Invalid `key`, `type`, `relevance` or
+  `conditions` values fail validation. Subjects and an over-long reason are cleaned up instead,
+  with each cleanup recorded in the decision's `notes`, so a cosmetic slip never costs a batch.
 - **Two passes:** abstracts in large batches, then the full text of the papers scored 3 or more,
   in small batches and up to `max_full_text`.
 - **Coverage is strict.** Each batch must return exactly one judgement per submitted key, or the
@@ -43,5 +49,7 @@ Adopt the 0–5 relevance method described in [`docs/screening-method.md`](../sc
 - The pre-filter and the full-text cap bound the cost of screening.
 - The method's thresholds are code, not configuration, because they define the method. Batch
   sizes and `max_full_text` are configuration (`config/pipeline.yaml`, PR 3b).
-- The stop-list of generic subjects and the erratum title patterns are heuristics. They are
-  covered by tests and may grow.
+- The generic-subject stop-list and the erratum title pattern are heuristics, but neither can
+  fail a run, and neither alone can reject a paper that has a real abstract. Their effects
+  are recorded (`notes`, `decided_by="rules"`) and can be measured by evals. Sources must fill
+  `Paper.publication_type` (Phase 4) for the metadata check to carry most of the load.

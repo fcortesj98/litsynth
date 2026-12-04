@@ -226,3 +226,16 @@ def test_document_text_matches_status(status: str, text: str | None, valid: bool
     else:
         with pytest.raises(ValidationError, match="text must be set"):
             Document.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    ("raw", "normalized"),
+    [
+        ("journal-article", "journal_article"),
+        (" Expression of Concern ", "expression_of_concern"),
+        ("--", None),
+        (None, None),
+    ],
+)
+def test_publication_type_is_normalized(raw: str | None, normalized: str | None) -> None:
+    assert Paper(title="t", publication_type=raw).publication_type == normalized

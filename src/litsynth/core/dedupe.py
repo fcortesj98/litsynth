@@ -29,8 +29,9 @@ def merge_papers(papers: Sequence[Paper]) -> Paper:
 
     Published metadata wins: records are ranked peer-reviewed first, then records with a
     (non-arXiv) DOI, then the rest, keeping input order within a rank. Identifiers, venue,
-    year, title and URL come from the best-ranked record that has them; the abstract is the
-    longest; the citation count is the highest; a paper is retracted if any record says so.
+    publication type, year, title and URL come from the best-ranked record that has them; the
+    abstract is the longest; the citation count is the highest; a paper is retracted if any
+    record says so.
     """
     if not papers:
         raise ValueError("merge_papers needs at least one paper")
@@ -49,6 +50,7 @@ def merge_papers(papers: Sequence[Paper]) -> Paper:
         authors=max((p.authors for p in ranked), key=len),
         year=_first(p.year for p in ranked),
         venue=_first(p.venue for p in ranked),
+        publication_type=_first(p.publication_type for p in ranked),
         abstract=max(abstracts, key=len) if abstracts else None,
         url=_first(p.url for p in ranked),
         is_peer_reviewed=_first(p.is_peer_reviewed for p in ranked),

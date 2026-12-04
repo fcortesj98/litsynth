@@ -7,10 +7,12 @@ from litsynth.core.errors import ScreeningCoverageError
 from litsynth.core.models import Paper, PaperIds, ResearchBrief
 from litsynth.screening.models import Conditions, ScreeningJudgement
 from litsynth.screening.rules import (
+    SUBSTANTIAL_ABSTRACT_WORDS,
     check_coverage,
     effective_type,
     finalize,
     judge,
+    normalize_title,
     prefilter,
     tier_for,
 )
@@ -26,6 +28,7 @@ def paper(**overrides: Any) -> Paper:
         "ids": PaperIds(doi="10.5555/a"),
         "title": "Retrieval-augmented generation for maintenance logs",
         "year": 2023,
+        "abstract": "We study retrieval-augmented generation on maintenance logs. " * 8,
     }
     return Paper(**(data | overrides))
 
@@ -50,15 +53,24 @@ def judgement(relevance: int, **overrides: Any) -> ScreeningJudgement:
     [
         ({"year": 2019}, "outside the period"),
         ({"is_retracted": True}, "retracted"),
-        ({"title": "Erratum: RAG for maintenance"}, "Erratum"),
-        ({"title": "Corrigendum to 'RAG'"}, "Erratum"),
-        ({"title": "Retraction notice"}, "Erratum"),
-        ({"title": "Editorial: a new era"}, "Erratum"),
-        ({"title": "Expression of Concern: RAG"}, "Erratum"),
+        ({"publication_type": "Erratum"}, "Publication type 'erratum'"),
+        ({"publication_type": "expression-of-concern"}, "not a research contribution"),
+        ({"title": "Erratum: RAG for maintenance"}, "Title marks an erratum"),
+        ({"title": "Corrigendum to 'RAG'"}, "Title marks an erratum"),
+        ({"title": "Retraction notice"}, "Title marks an erratum"),
+        ({"title": "Notice of Retraction: RAG"}, "Title marks an erratum"),
+        ({"title": "Editorial: a new era"}, "Title marks an erratum"),
+        ({"title": "Expression of Concern: RAG"}, "Title marks an erratum"),
+        ({"title": "[Erratum] RAG for maintenance"}, "Title marks an erratum"),
+        ({"title": "<i>Correction</i>: RAG"}, "Title marks an erratum"),
+        ({"title": "\u201cErratum\u201d \u2013 RAG"}, "Title marks an erratum"),
+        ({"title": "Rectificatif : RAG"}, "Title marks an erratum"),
+        ({"title": "Correcci\u00f3n de: RAG"}, "Title marks an erratum"),
+        ({"title": "Erratum", "abstract": "Too short to count."}, "Title marks an erratum"),
     ],
 )
 def test_prefilter_rejects(overrides: dict[str, Any], reason: str) -> None:
-    decision = prefilter(paper(**overrides), BRIEF)
+    decision = prefilter(paper(**({"abstract": None} | overrides)), BRIEF)
     assert decision is not None
     assert (decision.status, decision.relevance, decision.decided_by) == ("rejected", 0, "rules")
     assert reason in decision.reason
@@ -72,10 +84,37 @@ def test_prefilter_rejects(overrides: dict[str, Any], reason: str) -> None:
         {"year": None},  # unknown year goes to the model, capped later
         {"title": "Editorials in science: a corpus study"},
         {"title": "Correctional facilities and RAG"},
+        {"title": "Editorial board effects on citation rates"},
+        {"title": "Retraction of glaciers measured by RAG"},  # a real paper with an abstract
+        {"title": "Erratum detection in OCR text with RAG"},
+        {"publication_type": "journal-article"},
     ],
 )
 def test_prefilter_passes(overrides: dict[str, Any]) -> None:
     assert prefilter(paper(**overrides), BRIEF) is None
+
+
+def test_title_rule_can_be_turned_off() -> None:
+    erratum = paper(title="Erratum: RAG", abstract=None)
+    assert prefilter(erratum, BRIEF) is not None
+    assert prefilter(erratum, BRIEF, title_rule=False) is None
+
+
+def test_title_rule_needs_a_short_or_missing_abstract() -> None:
+    with_abstract = paper(title="Erratum: RAG", abstract="word " * SUBSTANTIAL_ABSTRACT_WORDS)
+    assert prefilter(with_abstract, BRIEF) is None
+
+
+@pytest.mark.parametrize(
+    ("title", "normalized"),
+    [
+        ("  [Erratum]   RAG ", "Erratum] RAG"),
+        ("<b>Editorial</b>: x", "Editorial : x"),
+        ("\u201cQuoted\u201d", "Quoted\u201d"),
+    ],
+)
+def test_normalize_title(title: str, normalized: str) -> None:
+    assert normalize_title(title) == normalized
 
 
 def test_prefilter_without_period_keeps_old_papers() -> None:
@@ -134,6 +173,30 @@ def test_unknown_year_caps_at_ambiguous_when_period_is_set() -> None:
         judgement(4, key=undated.key), undated, ResearchBrief(question="q"), stage="abstract"
     )
     assert no_period.status == "shortlisted"
+
+
+def test_cleanup_notes_are_kept_on_the_decision() -> None:
+    cleaned = judgement(4, subjects=["rag", "study"])
+    decision = judge(cleaned, paper(), BRIEF, stage="abstract")
+    assert decision.notes == ("dropped generic subjects: study",)
+    assert decision.overrides == ()
+
+
+@pytest.mark.parametrize(
+    ("brief", "subjects", "note"),
+    [
+        (
+            ResearchBrief(question="q", subject="RAG", domain="Maintenance"),
+            ("rag", "maintenance"),
+            "used the brief's subject",
+        ),
+        (ResearchBrief(question="q"), (), "no specific subject returned"),
+    ],
+)
+def test_subject_fallback(brief: ResearchBrief, subjects: tuple[str, ...], note: str) -> None:
+    decision = judge(judgement(4, subjects=["study"]), paper(), brief, stage="abstract")
+    assert decision.subjects == subjects
+    assert decision.notes[-1].endswith(note)
 
 
 def test_judgement_must_match_the_paper() -> None:

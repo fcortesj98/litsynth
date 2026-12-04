@@ -60,12 +60,25 @@ and the conditions stay visible for evals.
 
 ## Before the model: the metadata pre-filter
 
-These papers are rejected with a score of 0 and never sent to the model:
+A wrong rejection here is never reviewed, because the paper never reaches the model, while an
+erratum that slips through is still rejected by the model (`research_document: no`). The
+pre-filter therefore rejects only near-certain cases, with a score of 0:
 
-- published before the period (`year` earlier than the year of `since`);
-- retracted (`is_retracted`);
-- an erratum, corrigendum, retraction notice, expression of concern or editorial, detected
-  from the title.
+1. published before the period (`year` earlier than the year of `since`);
+2. retracted (`is_retracted`);
+3. a non-research publication type reported by the source (`publication_type`: erratum,
+   correction, corrigendum, retraction, expression of concern, editorial, withdrawal);
+4. **only as a fallback**, a title that starts like an erratum, retraction notice,
+   expression of concern or editorial ("Erratum:", "Correction to", "Notice of Retraction",
+   "Editorial:", and a few French, German, Spanish and Portuguese forms), **and** no
+   abstract of 50 words or more. Real errata rarely have an abstract, so a paper with a real
+   abstract goes to the model even if its title matches. Titles are normalized first
+   (Unicode, markup, leading brackets and quotes), and only the start of the title is matched,
+   followed by punctuation or a linking word, so "Editorials in science" or "Correctional
+   facilities" never match. The title rule can be turned off (`title_rule=False`).
+
+Every pre-filter rejection is recorded with `decided_by="rules"` and its reason, so it can be
+audited in the report and measured by evals.
 
 ## Guidance for each band (for the prompt)
 
@@ -112,8 +125,7 @@ foundational or contradictory result, or a reference survey of the domain.
 - Metadata wins when it is definitive: `is_peer_reviewed` means `paper`, and a record with only
   an arXiv ID and no venue means `preprint`. The model's own answer is kept as `judged_type`.
 - `subjects` is a list of 1 to 4 short keywords (a method, a domain or a dataset), lowercased,
-  with no duplicates and no generic words such as "study" or "method". It is never a single
-  string.
+  with no duplicates and no generic words such as "study" or "method".
 
 ## Two passes
 
@@ -139,6 +151,20 @@ The model returns one JSON object per batch, with exactly one decision per docum
 
 - `reason` is one factual English sentence of at most 200 characters, saying what links the
   document to the subject or what sets it apart.
-- No other field is allowed: a `status` or `stage` field fails validation.
+
+**Strict on the decision, lenient on cosmetics.** A cosmetic slip in a model's answer must
+never cost a batch:
+
+- **Strict:** `key`, `type`, `relevance` and `conditions` define the decision. An invalid value
+  fails validation, and no other field is allowed: a `status` or `stage` field fails too.
+- **Cleaned up instead of rejected:**
+  - in `subjects`, a single string is split on commas, keywords are lowercased and shortened
+    to 40 characters, generic words and duplicates are dropped, and only the first 4 are kept;
+  - an over-long `reason` is shortened at a word boundary.
+
+  Each cleanup is recorded in the decision's `notes`. If no subject is left, the brief's
+  subject and domain are used instead.
+- **Extra generic words** for your field can be added to the built-in list (validation
+  context `extra_generic_subjects`; `config/pipeline.yaml` from PR 3b).
 - If a batch has a missing, unexpected or duplicated key, the run fails with
   `ScreeningCoverageError` rather than accepting a partial batch.

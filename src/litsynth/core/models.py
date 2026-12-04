@@ -6,6 +6,7 @@ phases add fields with defaults so existing data keeps validating.
 """
 
 import hashlib
+import re
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from typing import Any, Literal, Self
@@ -139,6 +140,13 @@ class Paper(_Model):
     authors: tuple[Author, ...] = ()
     year: int | None = Field(default=None, ge=1000, le=2100)
     venue: str | None = None
+    publication_type: str | None = Field(
+        default=None,
+        description=(
+            "Work type reported by the source (e.g. Crossref 'journal-article', OpenAlex "
+            "'erratum'), normalized to lowercase snake_case."
+        ),
+    )
     abstract: str | None = None
     url: str | None = None
     is_peer_reviewed: bool | None = None
@@ -146,6 +154,14 @@ class Paper(_Model):
     is_open_access: bool | None = None
     citation_count: int | None = Field(default=None, ge=0)
     sources: frozenset[str] = frozenset()
+
+    @field_validator("publication_type")
+    @classmethod
+    def _normalize_publication_type(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
+        return normalized or None
 
     @property
     def key(self) -> str:

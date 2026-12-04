@@ -6,9 +6,18 @@ the confidence and any overrides, into a `ScreeningDecision`. See ``docs/screeni
 """
 
 import re
-from typing import Any, Literal
+from collections.abc import Iterable
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ModelWrapValidatorHandler,
+    PrivateAttr,
+    ValidationInfo,
+    model_validator,
+)
 
 SourceType = Literal["paper", "preprint", "thesis", "blog", "other"]
 Answer = Literal["yes", "no", "unclear"]
@@ -19,6 +28,7 @@ Tier = Literal["marginal", "full"]
 Confidence = Literal["high", "medium", "low"]
 
 MAX_SUBJECTS = 4
+MAX_SUBJECT_CHARS = 40
 MAX_REASON_CHARS = 200
 #: Words too generic to link a paper to a concept.
 GENERIC_SUBJECTS = frozenset(
@@ -51,6 +61,9 @@ GENERIC_SUBJECTS = frozenset(
 
 _SPACES = re.compile(r"\s+")
 
+#: Validation-context key for extra generic subjects (e.g. from ``config/pipeline.yaml``).
+EXTRA_GENERIC_SUBJECTS = "extra_generic_subjects"
+
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
@@ -75,41 +88,104 @@ class Conditions(_Model):
         return [name for name, answer in self if answer == "no"]
 
 
-def _normalize_subjects(value: Any) -> Any:
+def shorten(text: str, limit: int) -> str:
+    """``text`` cut at a word boundary to at most ``limit`` characters, ending with an ellipsis."""
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1]
+    if " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(" ,;:.") + "…"
+
+
+def clean_subjects(
+    value: Any, extra_generic: Iterable[str] = ()
+) -> tuple[tuple[str, ...], list[str]]:
+    """Normalize the model's subjects instead of rejecting them; return them with notes.
+
+    Lowercases and collapses spaces, splits a single string on commas or semicolons, shortens
+    long keywords, drops generic words and duplicates, and keeps the first `MAX_SUBJECTS`.
+    Only a value that is neither a string nor a list is an error.
+    """
+    notes: list[str] = []
     if isinstance(value, str):
-        raise ValueError("subjects must be a list of keywords, not a single string")
+        value = re.split(r"[,;]", value)
+        notes.append("subjects returned as one string; split on commas")
     if not isinstance(value, list | tuple):
-        return value
-    subjects = [_SPACES.sub(" ", str(s)).strip().lower() for s in value]
-    if len(set(subjects)) != len(subjects):
-        raise ValueError("subjects must not contain duplicates")
-    generic = sorted(set(subjects) & GENERIC_SUBJECTS)
-    if generic:
-        raise ValueError(f"subjects are too generic: {', '.join(generic)}")
-    return tuple(subjects)
+        raise ValueError("subjects must be a list of keywords")
+    generic = GENERIC_SUBJECTS | {s.strip().lower() for s in extra_generic}
+    kept: list[str] = []
+    dropped: list[str] = []
+    duplicates = shortened = 0
+    for raw in value:
+        subject = _SPACES.sub(" ", str(raw)).strip().lower()
+        if not subject:
+            continue
+        if len(subject) > MAX_SUBJECT_CHARS:
+            subject = shorten(subject, MAX_SUBJECT_CHARS)
+            shortened += 1
+        if subject in generic:
+            dropped.append(subject)
+        elif subject in kept:
+            duplicates += 1
+        else:
+            kept.append(subject)
+    if dropped:
+        notes.append(f"dropped generic subjects: {', '.join(dropped)}")
+    if duplicates:
+        notes.append(f"dropped {duplicates} duplicate subject(s)")
+    if shortened:
+        notes.append(f"shortened {shortened} subject(s) to {MAX_SUBJECT_CHARS} characters")
+    if len(kept) > MAX_SUBJECTS:
+        notes.append(f"kept the first {MAX_SUBJECTS} of {len(kept)} subjects")
+        kept = kept[:MAX_SUBJECTS]
+    return tuple(kept), notes
 
 
 class ScreeningJudgement(_Model):
-    """One document's judgement, exactly as the model must return it."""
+    """One document's judgement, as the model returns it.
+
+    Strict on what defines the decision (``key``, ``type``, ``relevance``, ``conditions``, and
+    no ``status`` or ``stage`` field). Lenient on cosmetic fields: subjects and an over-long
+    reason are cleaned up rather than rejected, and each cleanup is listed in `cleanup`.
+    Extra generic subjects can be passed in the validation context under
+    `EXTRA_GENERIC_SUBJECTS`.
+    """
 
     key: str = Field(min_length=1, description="The paper key, copied from the batch.")
     type: SourceType
-    subjects: tuple[str, ...] = Field(min_length=1, max_length=MAX_SUBJECTS)
+    subjects: tuple[str, ...] = Field(default=(), max_length=MAX_SUBJECTS)
     relevance: int = Field(ge=0, le=5)
     conditions: Conditions
     reason: str = Field(min_length=1, max_length=MAX_REASON_CHARS)
 
-    @field_validator("subjects", mode="before")
-    @classmethod
-    def _check_subjects(cls, value: Any) -> Any:
-        return _normalize_subjects(value)
+    _cleanup: tuple[str, ...] = PrivateAttr(default=())
 
-    @field_validator("subjects")
+    @model_validator(mode="wrap")
     @classmethod
-    def _check_subject_length(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        if any(not 1 <= len(s) <= 40 for s in value):
-            raise ValueError("each subject must be 1 to 40 characters")
-        return value
+    def _clean(
+        cls, data: Any, handler: ModelWrapValidatorHandler[Self], info: ValidationInfo
+    ) -> Self:
+        notes: list[str] = []
+        if isinstance(data, dict):
+            data = dict(data)
+            if "subjects" in data:
+                extra = (info.context or {}).get(EXTRA_GENERIC_SUBJECTS, ())
+                data["subjects"], subject_notes = clean_subjects(data["subjects"], extra)
+                notes.extend(subject_notes)
+            reason = data.get("reason")
+            if isinstance(reason, str) and len(reason.strip()) > MAX_REASON_CHARS:
+                data["reason"] = shorten(reason.strip(), MAX_REASON_CHARS)
+                notes.append(f"reason shortened to {MAX_REASON_CHARS} characters")
+        judgement = handler(data)
+        if notes:
+            judgement._cleanup = (*judgement._cleanup, *notes)
+        return judgement
+
+    @property
+    def cleanup(self) -> tuple[str, ...]:
+        """Cleanups applied to the model's answer during validation."""
+        return self._cleanup
 
 
 class ScreeningOutputBatch(_Model):
@@ -137,6 +213,9 @@ class ScreeningDecision(_Model):
     conditions: Conditions | None = None
     overrides: tuple[str, ...] = Field(
         default=(), description="Why code changed the status the score alone would give."
+    )
+    notes: tuple[str, ...] = Field(
+        default=(), description="Cleanups applied to the model's answer (subjects, reason)."
     )
 
     @property

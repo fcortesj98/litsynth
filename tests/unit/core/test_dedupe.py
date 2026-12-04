@@ -164,3 +164,15 @@ def test_merge_field_rules() -> None:
     assert merged.is_retracted is True
     assert merged.is_open_access is False
     assert merged.citation_count is None
+
+
+def test_merge_keeps_publication_type_of_best_record() -> None:
+    preprint = Paper(ids=PaperIds(arxiv="2401.00001"), title="T", publication_type="posted-content")
+    published = Paper(
+        ids=PaperIds(doi="10.5555/x"),
+        title="T",
+        publication_type="journal-article",
+        is_peer_reviewed=True,
+    )
+    assert merge_papers([preprint, published]).publication_type == "journal_article"
+    assert merge_papers([preprint, Paper(title="T")]).publication_type == "posted_content"
