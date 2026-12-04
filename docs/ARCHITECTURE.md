@@ -63,7 +63,8 @@ scored 3 or more.
 | `litsynth.sources` | MCP client configuration and thin direct API clients | 4 |
 | `litsynth.mcp_servers` | Custom FastMCP servers (e.g. the full-text resolver) | 5 |
 | `litsynth.storage` | SQLite paper registry and the vector store interface | 1, 8 |
-| `litsynth.cli` | Command-line entry point | 3 |
+| `litsynth.output` | Report rendering (Markdown now; BibTeX, PDF and docx in Phase 12) | 3, 12 |
+| `litsynth.cli` | Command-line entry point: `litsynth run`, `litsynth agents` | 3 |
 
 ## 4. Agent contract and plug-in model — *current (Phase 2)*
 

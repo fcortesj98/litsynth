@@ -1,0 +1,175 @@
+"""The command line, end to end with the stub agents (no network, no LLM)."""
+
+from collections.abc import Callable
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from litsynth.cli import app
+from litsynth.core.errors import (
+    LLMAuthenticationError,
+    LLMConfigError,
+    PipelineConfigError,
+    ScreeningCoverageError,
+)
+from litsynth.core.models import ResearchBrief
+from litsynth.graph.runner import RunResult
+from litsynth.graph.state import RunState, StopReason
+from litsynth.llm.usage import AgentUsage, UsageReport
+
+REPO_CONFIG = Path(__file__).parents[2] / "config"
+runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Run from an empty directory, so a developer's .env never leaks into the tests."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("LITSYNTH_RUN_COST_CAP_USD", raising=False)
+
+
+def invoke(*args: str) -> Any:
+    return runner.invoke(app, [args[0], "--config-dir", str(REPO_CONFIG), *args[1:]])
+
+
+def test_run_writes_report_to_stdout() -> None:
+    result = invoke("run", "How is RAG used?", "--subject", "RAG", "--since", "2020-01-01")
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith("# How is RAG used?\n")
+    assert "## Papers for human review" in result.stdout
+    assert "## References" in result.stdout
+    assert "Screening" in result.stderr
+    assert "accepted" in result.stderr
+    assert "Cap $1.00, remaining $1.0000" in result.stderr
+
+
+def test_run_writes_report_to_file(tmp_path: Path) -> None:
+    out = tmp_path / "reports" / "rag.md"
+    result = invoke("run", "q", "--out", str(out), "--cost-cap", "0.25")
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ""
+    assert out.read_text(encoding="utf-8").startswith("# q\n")
+    assert "Report written to" in result.stderr
+    assert "Cap $0.25" in result.stderr
+
+
+def capture_run(monkeypatch: pytest.MonkeyPatch, outcome: Callable[[], RunResult]) -> list[Any]:
+    calls: list[Any] = []
+
+    async def fake_run(brief: ResearchBrief, **kwargs: Any) -> RunResult:
+        calls.append((brief, kwargs))
+        return outcome()
+
+    monkeypatch.setattr("litsynth.cli.run_pipeline", fake_run)
+    return calls
+
+
+def test_options_reach_the_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
+    empty = RunResult(
+        RunState(brief=ResearchBrief(question="q")), UsageReport(cap_usd=Decimal(1), agents={})
+    )
+    calls = capture_run(monkeypatch, lambda: empty)
+    result = invoke(
+        "run",
+        "q",
+        "--domain",
+        "maintenance",
+        "-i",
+        "peer reviewed",
+        "-i",
+        "english",
+        "-x",
+        "medical",
+        "--max-results",
+        "7",
+        "--max-full-text",
+        "0",
+    )
+    assert result.exit_code == 0, result.output
+    brief, kwargs = calls[0]
+    assert brief.domain == "maintenance"
+    assert brief.inclusion == ("peer reviewed", "english")
+    assert brief.exclusion == ("medical",)
+    assert brief.since is None
+    assert (kwargs["max_results"], kwargs["max_full_text"]) == (7, 0)
+
+
+def test_budget_stop_writes_partial_report(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    stopped = RunState(
+        brief=ResearchBrief(question="q"),
+        stopped=StopReason(node="screen_abstract", message="Per-run cost cap of $0.01 reached."),
+    )
+    usage = UsageReport(
+        cap_usd=Decimal("0.01"),
+        agents={"screening": AgentUsage(calls=2, input_tokens=5_000, cost_usd=Decimal("0.012"))},
+    )
+    capture_run(monkeypatch, lambda: RunResult(stopped, usage))
+    out = tmp_path / "partial.md"
+    result = invoke("run", "q", "--out", str(out))
+    assert result.exit_code == 3
+    assert "The run stopped early" in out.read_text(encoding="utf-8")
+    assert "Stopped early:" in result.stderr
+    assert "5,000" in result.stderr
+    assert "remaining $0.0000" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (PipelineConfigError("stage 'screen': unknown agent"), 2),
+        (LLMConfigError("needs LLM_API_KEY"), 2),
+        (LLMAuthenticationError("HTTP 401"), 4),
+        (ScreeningCoverageError(["k"], [], []), 5),
+    ],
+)
+def test_errors_map_to_exit_codes(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, code: int
+) -> None:
+    def fail() -> RunResult:
+        raise error
+
+    capture_run(monkeypatch, fail)
+    result = invoke("run", "q")
+    assert result.exit_code == code
+    assert "Error:" in result.stderr
+    assert str(error).split()[0] in result.stderr
+
+
+@pytest.mark.parametrize(
+    "args",
+    [("--cost-cap", "cheap"), ("--cost-cap", "-1"), ("--cost-cap", "NaN"), ("--since", "2020")],
+)
+def test_invalid_options(args: tuple[str, ...]) -> None:
+    result = invoke("run", "q", *args)
+    assert result.exit_code == 2
+
+
+def test_invalid_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LITSYNTH_RUN_COST_CAP_USD", "-5")
+    result = invoke("run", "q")
+    assert result.exit_code == 2
+    assert "invalid settings" in result.stderr
+
+
+def test_agents_lists_stage_mapping() -> None:
+    result = invoke("agents")
+    assert result.exit_code == 0, result.output
+    assert "stub_screen" in result.stdout
+    assert "screen" in result.stdout
+
+
+def test_agents_reports_disabled_pipeline_agents(tmp_path: Path) -> None:
+    (tmp_path / "agents.yaml").write_text("disabled: [stub_verify]\n")
+    (tmp_path / "pipeline.yaml").write_text((REPO_CONFIG / "pipeline.yaml").read_text())
+    result = runner.invoke(app, ["agents", "--config-dir", str(tmp_path)])
+    assert result.exit_code == 2
+    assert "not enabled: ['stub_verify']" in result.stderr
+
+
+def test_agents_with_missing_config(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["agents", "--config-dir", str(tmp_path)])
+    assert result.exit_code == 2
+    assert "Error:" in result.stderr

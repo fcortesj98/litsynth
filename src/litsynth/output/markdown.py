@@ -1,0 +1,89 @@
+"""Render a run as a Markdown report: claims with numbered citations, the papers left for
+human review, and a reference list. Minimal on purpose; Phase 12 adds the full exporters.
+"""
+
+from litsynth.core.models import Paper
+from litsynth.graph.state import RunState
+
+_VERIFICATION_LABELS = {
+    "supported": "supported",
+    "partially_supported": "partially supported",
+    "unsupported": "unsupported",
+    "unverified": "unverified",
+}
+
+
+def _escape(text: str) -> str:
+    """Neutralize characters that would turn plain text into Markdown structure."""
+    return text.replace("\\", "\\\\").replace("[", r"\[").replace("]", r"\]").replace("*", r"\*")
+
+
+def _link(paper: Paper) -> str | None:
+    if paper.ids.doi:
+        return f"https://doi.org/{paper.ids.doi}"
+    if paper.ids.arxiv:
+        return f"https://arxiv.org/abs/{paper.ids.arxiv}"
+    return paper.url
+
+
+def format_reference(paper: Paper) -> str:
+    """``Authors (year). Title. Venue. link`` with only the parts that are known."""
+    names = [a.name for a in paper.authors]
+    authors = ", ".join(names[:3]) + (" et al." if len(names) > 3 else "")
+    parts = [f"{authors} ({paper.year or 'n.d.'})." if authors else f"({paper.year or 'n.d.'})."]
+    parts.append(_escape(paper.title.rstrip(".")) + ".")
+    if paper.venue:
+        parts.append(f"*{_escape(paper.venue)}*.")
+    link = _link(paper)
+    if link:
+        parts.append(f"<{link}>")
+    return " ".join(parts)
+
+
+def render_markdown(state: RunState) -> str:
+    """The run's report as Markdown, ending with a newline."""
+    papers = {p.key: p for p in state.papers}
+    report = state.report
+    lines = [f"# {_escape(state.brief.question)}", ""]
+    if report is not None:
+        lines += [f"_Generated {report.generated_at:%Y-%m-%d %H:%M} UTC by litsynth._", ""]
+    if state.stopped is not None:
+        lines += [
+            f"> **The run stopped early** at `{state.stopped.node}`: {state.stopped.message}",
+            "> The results below are partial.",
+            "",
+        ]
+
+    numbers: dict[str, int] = {}
+    if report is None or not report.sections:
+        lines += ["No findings: no paper was included.", ""] if report else []
+    else:
+        numbers = {key: i for i, key in enumerate(report.cited_paper_keys, start=1)}
+        for section in report.sections:
+            lines += [f"## {_escape(section.heading)}", ""]
+            for claim in section.claims:
+                cites = "".join(f"[{numbers[k]}]" for k in claim.paper_keys)
+                label = _VERIFICATION_LABELS[claim.verification]
+                lines.append(f"- {_escape(claim.text)} {cites} _({label})_")
+            lines.append("")
+
+    review = [
+        (papers[key], decision)
+        for key, decision in state.decisions.items()
+        if decision.status == "ambiguous" and key in papers
+    ]
+    if review:
+        lines += ["## Papers for human review", ""]
+        lines += [
+            f"- {format_reference(paper)} — {_escape(decision.reason)}"
+            for paper, decision in review
+        ]
+        lines.append("")
+
+    if numbers:
+        lines += ["## References", ""]
+        for key, number in numbers.items():
+            paper = papers.get(key)
+            lines.append(f"{number}. {format_reference(paper) if paper else f'`{key}`'}")
+        lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"

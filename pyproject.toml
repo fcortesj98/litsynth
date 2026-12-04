@@ -15,11 +15,15 @@ dependencies = [
   "pydantic>=2.14.4",
   "pydantic-settings>=2.16.3",
   "pyyaml>=6.0.4",
+  "typer>=0.29.3",
 ]
 classifiers = [
   "Programming Language :: Python :: 3.12",
   "Typing :: Typed",
 ]
+
+[project.scripts]
+litsynth = "litsynth.cli:app"
 
 # Built-in agents. Third-party packages register theirs the same way (ADR 0004).
 [project.entry-points."litsynth.agents"]
