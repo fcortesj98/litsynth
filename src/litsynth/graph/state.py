@@ -1,0 +1,43 @@
+"""The state carried through the pipeline graph."""
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from litsynth.core.models import Document, Evidence, Paper, Report, ResearchBrief
+from litsynth.screening.models import ScreeningDecision, ScreeningStatus
+
+
+class StopReason(BaseModel):
+    """Why a run ended early. Results produced before the stop are kept in the state."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    node: str
+    message: str
+
+
+class RunState(BaseModel):
+    """Everything a run has produced so far. Each graph node returns the fields it updates."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    brief: ResearchBrief
+    max_results: int = Field(default=50, ge=1)
+    candidates: tuple[Paper, ...] = Field(default=(), description="Search results, as returned.")
+    papers: tuple[Paper, ...] = Field(default=(), description="Candidates after deduplication.")
+    decisions: dict[str, ScreeningDecision] = Field(
+        default_factory=dict, description="Screening decision per paper key."
+    )
+    documents: tuple[Document, ...] = Field(
+        default=(), description="Text for included papers (retrieved, or the abstract)."
+    )
+    evidence: tuple[Evidence, ...] = ()
+    report: Report | None = None
+    stopped: StopReason | None = None
+
+    def papers_with(self, *statuses: ScreeningStatus) -> list[Paper]:
+        """Papers whose decision has one of ``statuses``, in search order."""
+        return [
+            p
+            for p in self.papers
+            if (d := self.decisions.get(p.key)) is not None and d.status in statuses
+        ]

@@ -25,7 +25,7 @@ re-run on a schedule and report only what is new.
 - Obtaining full text through unauthorized routes (e.g. Sci-Hub). These are always disabled.
 - Replacing a reference manager. litsynth can read a local Zotero library but does not manage one.
 
-## 2. Pipeline overview — *contracts current (Phase 3a); graph planned (Phase 3c)*
+## 2. Pipeline overview — *current (Phase 3), with stub agents*
 
 ```mermaid
 flowchart LR
@@ -59,7 +59,7 @@ scored 3 or more.
 | `litsynth.core` | Domain models (`Paper`, `Evidence`, `Report`), settings, logging, errors | 1 |
 | `litsynth.agents` | One subpackage per agent, the base `Agent` contract, the registry and the stage contracts | 2, 3 |
 | `litsynth.screening` | Screening judgement and decision models, and the deterministic screening rules | 3 |
-| `litsynth.graph` | LangGraph state, nodes, wiring, checkpointing | 3 |
+| `litsynth.graph` | LangGraph state, nodes, wiring and the run entry point (checkpointing in Phase 11) | 3, 11 |
 | `litsynth.sources` | MCP client configuration and thin direct API clients | 4 |
 | `litsynth.mcp_servers` | Custom FastMCP servers (e.g. the full-text resolver) | 5 |
 | `litsynth.storage` | SQLite paper registry and the vector store interface | 1, 8 |
@@ -88,12 +88,28 @@ See [ADR 0004](adr/0004-agent-contract-and-plugins.md).
   stage's contract. Until real agents arrive, deterministic `stub_*` agents
   (`litsynth.agents.stubs`) serve every stage.
 
-## 5. Graph state and data flow — *planned (Phases 3, 11)*
+## 5. Graph state and data flow — *current (Phase 3); checkpointing planned (Phase 11)*
 
-The graph state holds the research question, criteria, candidate papers, screening decisions,
-retrieved documents, evidence records, the draft report and verification results, all as typed
-models. Checkpointing allows a run to be resumed, and an optional human approval step pauses the
-run after screening (Phase 11).
+`litsynth.graph.run_pipeline(brief, settings=...)` loads `config/`, builds one agent per stage
+(with a chat model and a usage handler only for agents that need an LLM), and runs a LangGraph
+graph over a typed `RunState`:
+
+| Node | Kind | Writes |
+|---|---|---|
+| `search` | agent | `candidates` |
+| `dedupe` | plain Python | `papers` |
+| `prefilter` | plain Python | `decisions` (rejections by rules) |
+| `screen_abstract` | agent, in batches | `decisions` (`rejected`, `ambiguous`, `shortlisted`) |
+| `retrieve` | agent | `documents` for the shortlist, highest score first, up to `max_full_text` |
+| `screen_full` | agent, in batches | `decisions` (`accepted`, `no_pdf`, or downgraded) |
+| `extract` | agent | `evidence` (`no_pdf` papers are extracted from their abstract) |
+| `synthesize` | agent | `report` |
+| `verify` | agent | `report` with verification statuses |
+
+Every node returns only the fields it updates. A `BudgetExceededError` in a node is stored in
+`stopped`, keeping what the node finished (for example the screening batches before the cap),
+and the run goes straight to the end. A screening coverage error or an authentication error
+fails the run. An optional human approval step after screening comes in Phase 11.
 
 ## 6. LLM layer — *current (Phase 2); embeddings planned*
 

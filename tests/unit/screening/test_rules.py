@@ -287,3 +287,15 @@ def test_coverage_failures(
     error = caught.value
     assert (error.missing, error.unexpected, error.duplicated) == (missing, unexpected, duplicated)
     assert "exactly one judgement per paper" in str(error)
+
+
+def test_extra_generic_subjects_are_dropped_by_judge() -> None:
+    decision = judge(
+        judgement(4, subjects=["rag", "maintenance"]),
+        paper(),
+        BRIEF,
+        stage="abstract",
+        extra_generic_subjects=["Maintenance"],
+    )
+    assert decision.subjects == ("rag",)
+    assert decision.notes == ("dropped generic subjects: maintenance",)
