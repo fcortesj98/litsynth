@@ -1,0 +1,414 @@
+{
+ "meta": {
+  "count": 3,
+  "page": 1,
+  "per_page": 3
+ },
+ "results": [
+  {
+   "id": "https://openalex.org/W4409180333",
+   "doi": "https://doi.org/10.1016/j.compind.2025.104289",
+   "ids": {
+    "openalex": "https://openalex.org/W4409180333",
+    "doi": "https://doi.org/10.1016/j.compind.2025.104289"
+   },
+   "title": "An ontology-based retrieval augmented generation procedure for a voice-controlled maintenance assistant",
+   "display_name": "An ontology-based retrieval augmented generation procedure for a voice-controlled maintenance assistant",
+   "publication_year": 2025,
+   "publication_date": "2025-04-05",
+   "type": "article",
+   "is_retracted": false,
+   "is_paratext": false,
+   "open_access": {
+    "is_oa": true,
+    "oa_status": "hybrid",
+    "oa_url": "https://doi.org/10.1016/j.compind.2025.104289",
+    "any_repository_has_fulltext": false
+   },
+   "primary_location": {
+    "landing_page_url": "https://doi.org/10.1016/j.compind.2025.104289",
+    "pdf_url": null,
+    "source": {
+     "id": "https://openalex.org/S60779006",
+     "display_name": "Computers in Industry",
+     "type": "journal"
+    }
+   },
+   "cited_by_count": 23,
+   "authorships": [
+    {
+     "author_position": "first",
+     "author": {
+      "display_name": "Heiner Ludwig",
+      "orcid": "https://orcid.org/0000-0002-6076-7014"
+     }
+    },
+    {
+     "author_position": "middle",
+     "author": {
+      "display_name": "Thorsten Schmidt",
+      "orcid": "https://orcid.org/0000-0002-1484-7187"
+     }
+    },
+    {
+     "author_position": "last",
+     "author": {
+      "display_name": "Mathias Kühn",
+      "orcid": "https://orcid.org/0000-0002-3858-4748"
+     }
+    }
+   ],
+   "abstract_inverted_index": {
+    "This": [
+     0
+    ],
+    "paper": [
+     1
+    ],
+    "presents": [
+     2
+    ],
+    "a": [
+     3,
+     12
+    ],
+    "novel": [
+     4
+    ],
+    "approach": [
+     5
+    ],
+    "to": [
+     6
+    ],
+    "support": [
+     7
+    ],
+    "complex": [
+     8
+    ],
+    "maintenance": [
+     9
+    ],
+    "procedures": [
+     10
+    ],
+    "through": [
+     11
+    ],
+    "dialogue-driven": [
+     13
+    ],
+    "digital": [
+     14
+    ],
+    "assistant": [
+     15
+    ],
+    "using": [
+     16
+    ],
+    "an": [
+     17
+    ],
+    "ontology-based": [
+     18
+    ],
+    "retrieval": [
+     19
+    ],
+    "augmented": [
+     20
+    ],
+    "generation": [
+     21
+    ],
+    "method.": [
+     22
+    ],
+    "The": [
+     23
+    ],
+    "core": [
+     24
+    ],
+    "of": [
+     25
+    ],
+    "the": [
+     26
+    ],
+    "proposed": [
+     27
+    ],
+    "system": [
+     28
+    ],
+    "relies": [
+     29
+    ]
+   }
+  },
+  {
+   "id": "https://openalex.org/W2948382308",
+   "doi": "https://doi.org/10.1088/1742-6596/1228/1/012045",
+   "ids": {
+    "openalex": "https://openalex.org/W2948382308",
+    "doi": "https://doi.org/10.1088/1742-6596/1228/1/012045",
+    "mag": "2948382308"
+   },
+   "title": "RETRACTED: Deep learning: a branch of machine learning",
+   "display_name": "RETRACTED: Deep learning: a branch of machine learning",
+   "publication_year": 2019,
+   "publication_date": "2019-05-01",
+   "type": "conference-paper",
+   "is_retracted": true,
+   "is_paratext": false,
+   "open_access": {
+    "is_oa": true,
+    "oa_status": "diamond",
+    "oa_url": "https://iopscience.iop.org/article/10.1088/1742-6596/1228/1/012045/pdf",
+    "any_repository_has_fulltext": false
+   },
+   "primary_location": {
+    "landing_page_url": "https://doi.org/10.1088/1742-6596/1228/1/012045",
+    "pdf_url": "https://iopscience.iop.org/article/10.1088/1742-6596/1228/1/012045/pdf",
+    "source": {
+     "id": "https://openalex.org/S4210187594",
+     "display_name": "Journal of Physics Conference Series",
+     "type": "conference"
+    }
+   },
+   "cited_by_count": 36,
+   "authorships": [
+    {
+     "author_position": "first",
+     "author": {
+      "display_name": "P Rajendra Kumar",
+      "orcid": null
+     }
+    },
+    {
+     "author_position": "last",
+     "author": {
+      "display_name": "E B K Manash",
+      "orcid": null
+     }
+    }
+   ],
+   "abstract_inverted_index": {
+    "Deep": [
+     0,
+     21
+    ],
+    "learning": [
+     1,
+     8,
+     22,
+     29
+    ],
+    "is": [
+     2,
+     24
+    ],
+    "a": [
+     3,
+     25
+    ],
+    "rising": [
+     4
+    ],
+    "territory": [
+     5
+    ],
+    "of": [
+     6,
+     17,
+     27
+    ],
+    "machine": [
+     7,
+     28
+    ],
+    "(ML)": [
+     9
+    ],
+    "inquire": [
+     10
+    ],
+    "about.": [
+     11
+    ],
+    "It": [
+     12
+    ],
+    "includes": [
+     13
+    ],
+    "different": [
+     14
+    ],
+    "shrouded": [
+     15
+    ],
+    "layers": [
+     16
+    ],
+    "artificial": [
+     18
+    ],
+    "neural": [
+     19
+    ],
+    "systems.": [
+     20
+    ],
+    "(DL)": [
+     23
+    ],
+    "part": [
+     26
+    ]
+   }
+  },
+  {
+   "id": "https://openalex.org/W4387156782",
+   "doi": "https://doi.org/10.48550/arxiv.2309.15217",
+   "ids": {
+    "openalex": "https://openalex.org/W4387156782",
+    "doi": "https://doi.org/10.48550/arxiv.2309.15217",
+    "arxiv": "https://arxiv.org/abs/2309.15217"
+   },
+   "title": "Ragas: Automated Evaluation of Retrieval Augmented Generation",
+   "display_name": "Ragas: Automated Evaluation of Retrieval Augmented Generation",
+   "publication_year": 2023,
+   "publication_date": "2023-09-26",
+   "type": "preprint",
+   "is_retracted": false,
+   "is_paratext": false,
+   "open_access": {
+    "is_oa": true,
+    "oa_status": "green",
+    "oa_url": "https://arxiv.org/pdf/2309.15217",
+    "any_repository_has_fulltext": true
+   },
+   "primary_location": {
+    "landing_page_url": "http://arxiv.org/abs/2309.15217",
+    "pdf_url": "https://arxiv.org/pdf/2309.15217",
+    "source": {
+     "id": "https://openalex.org/S4306400194",
+     "display_name": "arXiv",
+     "type": "repository"
+    }
+   },
+   "cited_by_count": 842,
+   "authorships": [
+    {
+     "author_position": "first",
+     "author": {
+      "display_name": "Shahul Es",
+      "orcid": null
+     }
+    },
+    {
+     "author_position": "middle",
+     "author": {
+      "display_name": "Jithin James",
+      "orcid": null
+     }
+    },
+    {
+     "author_position": "middle",
+     "author": {
+      "display_name": "Luis Espinosa-Anke",
+      "orcid": "https://orcid.org/0000-0001-6830-9176"
+     }
+    }
+   ],
+   "abstract_inverted_index": {
+    "We": [
+     0
+    ],
+    "introduce": [
+     1
+    ],
+    "Ragas": [
+     2
+    ],
+    "(Retrieval": [
+     3
+    ],
+    "Augmented": [
+     4,
+     14
+    ],
+    "Generation": [
+     5,
+     15
+    ],
+    "Assessment),": [
+     6
+    ],
+    "a": [
+     7,
+     23
+    ],
+    "framework": [
+     8
+    ],
+    "for": [
+     9
+    ],
+    "reference-free": [
+     10
+    ],
+    "evaluation": [
+     11
+    ],
+    "of": [
+     12,
+     22
+    ],
+    "Retrieval": [
+     13
+    ],
+    "(RAG)": [
+     16
+    ],
+    "pipelines.": [
+     17
+    ],
+    "RAG": [
+     18
+    ],
+    "systems": [
+     19
+    ],
+    "are": [
+     20
+    ],
+    "composed": [
+     21
+    ],
+    "retrieval": [
+     24
+    ],
+    "and": [
+     25
+    ],
+    "an": [
+     26
+    ],
+    "LLM": [
+     27
+    ],
+    "based": [
+     28
+    ],
+    "generation": [
+     29
+    ]
+   }
+  }
+ ]
+}

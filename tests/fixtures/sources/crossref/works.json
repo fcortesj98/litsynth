@@ -1,0 +1,161 @@
+{
+ "status": "ok",
+ "message-type": "work-list",
+ "message": {
+  "total-results": 4,
+  "items-per-page": 4,
+  "items": [
+   {
+    "DOI": "10.65479/joinetech.29",
+    "URL": "https://doi.org/10.65479/joinetech.29",
+    "type": "journal-article",
+    "title": [
+     "Application of Agentive Artificial Intelligence and Retrieval-Augmented Generation for predictive Maintenance Operations"
+    ],
+    "container-title": [
+     "JOINETECH"
+    ],
+    "author": [
+     {
+      "given": "Salvador",
+      "family": "Perez-Garcia",
+      "sequence": "first"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2025,
+       12,
+       30
+      ]
+     ]
+    },
+    "published": {
+     "date-parts": [
+      [
+       2025,
+       12,
+       30
+      ]
+     ]
+    },
+    "abstract": "<jats:p>The advent of generative AI for the general public, and the fervor with which companies such as OpenAI, Google, Amazon, Microsoft, Meta, Alibaba, and High-Flyer (DeepSeek), among others, are competing to develop powerful solutions for generating text, images, audio, and video, has</jats:p>",
+    "is-referenced-by-count": 2
+   },
+   {
+    "DOI": "10.36085/jsai.v9i1.9897",
+    "URL": "https://doi.org/10.36085/jsai.v9i1.9897",
+    "type": "journal-article",
+    "title": [
+     "Evaluation of Retrieval Methods in Domain-Specific Chatbots Based on Retrieval-Augmented Generation",
+     "Evaluasi Metode Retrieval pada Chatbot Domain Khusus Berbasis Retrieval-Augmented Generation"
+    ],
+    "container-title": [
+     "JSAI (Journal Scientific and Applied Informatics)"
+    ],
+    "author": [
+     {
+      "given": "Asmaidin",
+      "family": "Asmaidin",
+      "sequence": "first"
+     },
+     {
+      "given": "Cahyono",
+      "family": "Budy Santoso",
+      "sequence": "additional"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2026,
+       1,
+       23
+      ]
+     ]
+    },
+    "published": {
+     "date-parts": [
+      [
+       2026,
+       1,
+       23
+      ]
+     ]
+    },
+    "abstract": "<jats:p>This study evaluated retrieval methods in the implementation of a domain-specific chatbot based on Retrieval-Augmented Generation to improve information accuracy and relevance while reducing hallucination risks. The primary problem addressed was the incorrect selection and prioritization of</jats:p>",
+    "is-referenced-by-count": 1
+   },
+   {
+    "DOI": "10.5040/9781350865778",
+    "URL": "https://doi.org/10.5040/9781350865778",
+    "type": "other",
+    "title": [
+     "Master Retrieval-Augmented Generation (RAG) Systems"
+    ],
+    "container-title": [
+     "Master Retrieval-Augmented Generation (RAG) Systems"
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2024
+      ]
+     ]
+    },
+    "published": {
+     "date-parts": [
+      [
+       2024
+      ]
+     ]
+    },
+    "is-referenced-by-count": 1
+   },
+   {
+    "DOI": "10.1371/journal.pone.0313643",
+    "URL": "https://doi.org/10.1371/journal.pone.0313643",
+    "type": "journal-article",
+    "title": [
+     "Retraction: Application of deep neural network and deep reinforcement learning in wireless communication"
+    ],
+    "container-title": [
+     "PLOS ONE"
+    ],
+    "author": [
+     {
+      "name": "The PLOS ONE Editors",
+      "sequence": "first"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2024,
+       11,
+       7
+      ]
+     ]
+    },
+    "published": {
+     "date-parts": [
+      [
+       2024,
+       11,
+       7
+      ]
+     ]
+    },
+    "is-referenced-by-count": 0,
+    "update-to": [
+     {
+      "DOI": "10.1371/journal.pone.0235447",
+      "type": "retraction",
+      "label": "Retraction"
+     }
+    ]
+   }
+  ]
+ }
+}

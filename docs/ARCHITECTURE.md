@@ -153,6 +153,10 @@ See [ADR 0009](adr/0009-source-layer.md).
   jitter on 429, 5xx and timeouts, honouring `Retry-After`.
 - `config/sources.yaml` sets each source's rate, retries and timeout. A contact email is sent in
   the user agent when `LITSYNTH_CONTACT_EMAIL` is set (OpenAlex, Unpaywall ask for one).
+- API keys sent as query parameters (e.g. `OPENALEX_API_KEY`) are redacted from httpx's request
+  log lines.
+- Direct clients so far: OpenAlex and Crossref (`litsynth.sources.clients`). A record that cannot
+  be parsed is skipped with a warning; a malformed identifier is dropped, not the paper.
 - All publisher and API keys are optional; features degrade gracefully (e.g. "abstract only").
 
 ## 8. Full-text resolution — *planned (Phase 5)*

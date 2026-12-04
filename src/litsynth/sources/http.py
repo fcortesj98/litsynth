@@ -7,7 +7,9 @@ exponential backoff and jitter, honours ``Retry-After``, and reports any final f
 """
 
 import asyncio
+import logging
 import random
+import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
@@ -25,7 +27,28 @@ PROJECT_URL = "https://github.com/fcortesj98/litsynth"
 RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 MAX_BACKOFF_SECONDS = 60.0
 
+_SECRET_PARAMS = re.compile(r"((?:api_key|apikey|api-key|key|token)=)[^&\s\"']+", re.IGNORECASE)
+
 Sleep = Callable[[float], Awaitable[None]]
+
+
+def redact(text: str) -> str:
+    """``text`` with the values of API-key query parameters replaced by ``***``."""
+    return _SECRET_PARAMS.sub(r"\g<1>***", text)
+
+
+class RedactSecrets(logging.Filter):
+    """Keeps API keys sent as query parameters out of httpx's request log lines."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        redacted = redact(message)
+        if redacted != message:
+            record.msg, record.args = redacted, None
+        return True
+
+
+logging.getLogger("httpx").addFilter(RedactSecrets())
 Clock = Callable[[], float]
 
 

@@ -40,6 +40,10 @@ class Settings(BaseSettings):
         validation_alias="LITSYNTH_CONTACT_EMAIL",
         description="Sent in API user agents where providers ask for one (OpenAlex, Unpaywall).",
     )
+    openalex_api_key: SecretStr | None = Field(
+        default=None,
+        description="Optional; OpenAlex requests get their own daily budget, not the shared one.",
+    )
     run_cost_cap_usd: Decimal = Field(
         default=Decimal("1.00"),
         ge=0,
