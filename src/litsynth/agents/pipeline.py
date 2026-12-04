@@ -1,0 +1,78 @@
+"""Pipeline configuration: which agent runs each stage, and the screening settings.
+
+``config/pipeline.yaml`` maps every stage in `litsynth.agents.stages.STAGES` to a registered
+agent. `check_pipeline` verifies that each agent uses its stage's contract before anything
+runs. See ``docs/adr/0007-pipeline-stages.md``.
+"""
+
+from pathlib import Path
+from typing import Self
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from litsynth.agents.base import Agent
+from litsynth.agents.registry import AgentRegistry
+from litsynth.agents.stages import STAGES, StageName
+from litsynth.core.errors import AgentRegistrationError, PipelineConfigError
+
+
+class ScreeningSettings(BaseModel):
+    """Batching and limits for the two screening passes (``docs/screening-method.md``)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    abstract_batch_size: int = Field(default=20, ge=1, le=200)
+    full_batch_size: int = Field(default=3, ge=1, le=50)
+    max_full_text: int = Field(
+        default=30, ge=0, description="Most papers whose full text is retrieved and re-screened."
+    )
+    title_rule: bool = Field(
+        default=True, description="Let the pre-filter reject errata and editorials by title."
+    )
+    extra_generic_subjects: tuple[str, ...] = Field(
+        default=(), description="Words to drop from subjects, on top of the built-in list."
+    )
+
+
+class PipelineConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    stages: dict[StageName, str]
+    screening: ScreeningSettings = ScreeningSettings()
+
+    @model_validator(mode="after")
+    def _every_stage_has_an_agent(self) -> Self:
+        missing = [s.name for s in STAGES if s.name not in self.stages]
+        if missing:
+            raise ValueError(f"no agent configured for stages: {', '.join(missing)}")
+        return self
+
+    @classmethod
+    def load(cls, path: Path) -> Self:
+        try:
+            raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            return cls.model_validate(raw)
+        except (OSError, yaml.YAMLError, ValidationError) as error:
+            raise PipelineConfigError(f"invalid pipeline config {path}: {error}") from error
+
+
+def check_pipeline(config: PipelineConfig, registry: AgentRegistry) -> dict[StageName, type[Agent]]:
+    """Resolve each stage's agent class, checking it is enabled and fits the stage contract."""
+    resolved: dict[StageName, type[Agent]] = {}
+    for stage in STAGES:
+        name = config.stages[stage.name]
+        try:
+            agent_cls = registry.get(name)
+        except AgentRegistrationError as error:
+            raise PipelineConfigError(f"stage {stage.name!r}: {error}") from error
+        if agent_cls.input_model is not stage.input_model or not issubclass(
+            agent_cls.output_model, stage.output_model
+        ):
+            raise PipelineConfigError(
+                f"agent {name!r} cannot serve stage {stage.name!r}: it takes "
+                f"{agent_cls.input_model.__name__} and returns {agent_cls.output_model.__name__}, "
+                f"the stage needs {stage.input_model.__name__} -> {stage.output_model.__name__}"
+            )
+        resolved[stage.name] = agent_cls
+    return resolved
