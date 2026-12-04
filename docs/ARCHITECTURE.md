@@ -25,16 +25,18 @@ re-run on a schedule and report only what is new.
 - Obtaining full text through unauthorized routes (e.g. Sci-Hub). These are always disabled.
 - Replacing a reference manager. litsynth can read a local Zotero library but does not manage one.
 
-## 2. Pipeline overview — *planned (Phase 3)*
+## 2. Pipeline overview — *contracts current (Phase 3a); graph planned (Phase 3c)*
 
 ```mermaid
 flowchart LR
-    Q[Research question] --> S[Search]
+    Q[Research brief] --> S[Search]
     S --> D[Deduplicate]
-    D --> SC[Screen and evaluate]
-    SC --> A{Human approval<br/>optional}
-    A --> R[Retrieve full text]
-    R --> E[Extract and summarize]
+    D --> P[Pre-filter<br/>metadata]
+    P --> SA[Screen<br/>abstracts]
+    SA --> A{Human approval<br/>optional}
+    A --> R[Retrieve full text<br/>shortlist only]
+    R --> SF[Screen<br/>full text]
+    SF --> E[Extract and summarize]
     E --> SY[Synthesize]
     SY --> V[Verify citations]
     V --> OUT[Report + BibTeX]
@@ -43,15 +45,20 @@ flowchart LR
     REG <-.-> M
 ```
 
-Each box is a LangGraph node that runs one registered agent (or plain-Python logic). Screening works
-on abstracts; full text is fetched only for the shortlist.
+Each stage has typed input and output models (`litsynth.agents.stages`), and
+`config/pipeline.yaml` names the agent that runs it ([ADR 0007](adr/0007-pipeline-stages.md)).
+Deduplication, the pre-filter, batching and screening decisions are plain Python. Screening
+follows the 0–5 [screening method](screening-method.md) ([ADR 0008](adr/0008-screening-method.md)):
+the model scores, the code derives each paper's status. Full text is fetched only for papers
+scored 3 or more.
 
-## 3. Package layout — *current: skeleton only (Phase 0)*
+## 3. Package layout — *current (Phases 1–3); later packages planned*
 
 | Package | Responsibility | Phase |
 |---|---|---|
 | `litsynth.core` | Domain models (`Paper`, `Evidence`, `Report`), settings, logging, errors | 1 |
-| `litsynth.agents` | One subpackage per agent, the base `Agent` contract and the registry | 2 |
+| `litsynth.agents` | One subpackage per agent, the base `Agent` contract, the registry and the stage contracts | 2, 3 |
+| `litsynth.screening` | Screening judgement and decision models, and the deterministic screening rules | 3 |
 | `litsynth.graph` | LangGraph state, nodes, wiring, checkpointing | 3 |
 | `litsynth.sources` | MCP client configuration and thin direct API clients | 4 |
 | `litsynth.mcp_servers` | Custom FastMCP servers (e.g. the full-text resolver) | 5 |
@@ -159,7 +166,6 @@ full-text routes (resolver), new output formats (exporters), new vector store ba
 
 **Open questions** (to be settled by ADRs when the phase starts):
 
-- Registry mechanism details: config file vs entry points, or both, and their precedence.
 - PDF/XML parser: GROBID vs Docling as the default.
 - Vector store backend.
 - Observability: LangSmith vs Langfuse.

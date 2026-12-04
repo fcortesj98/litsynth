@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 from pydantic import ValidationError
@@ -7,11 +7,13 @@ from litsynth.core.errors import IdentifierConflictError
 from litsynth.core.models import (
     Author,
     Claim,
+    Document,
     Evidence,
     Paper,
     PaperIds,
     Report,
     ReportSection,
+    ResearchBrief,
     SourceLocation,
 )
 
@@ -193,3 +195,34 @@ def test_report_json_round_trip() -> None:
         sections=(ReportSection(heading="H", claims=(Claim(text="c", paper_keys=("k",)),)),),
     )
     assert Report.model_validate_json(report.model_dump_json()) == report
+
+
+# --- ResearchBrief and Document -------------------------------------------------------------
+
+
+def test_brief_topic_defaults_to_question() -> None:
+    assert ResearchBrief(question="What is RAG?").topic == "What is RAG?"
+    assert ResearchBrief(question="What is RAG?", subject="rag").topic == "rag"
+
+
+def test_brief_since_is_a_date() -> None:
+    assert ResearchBrief(question="q", since="2020-01-01").since == date(2020, 1, 1)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("status", "text", "valid"),
+    [
+        ("full_text", "body", True),
+        ("abstract_only", "abstract", True),
+        ("unavailable", None, True),
+        ("full_text", None, False),
+        ("unavailable", "body", False),
+    ],
+)
+def test_document_text_matches_status(status: str, text: str | None, valid: bool) -> None:
+    data = {"paper_key": "doi:10.5555/a", "status": status, "text": text}
+    if valid:
+        assert Document.model_validate(data).status == status
+    else:
+        with pytest.raises(ValidationError, match="text must be set"):
+            Document.model_validate(data)

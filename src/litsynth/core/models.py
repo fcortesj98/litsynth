@@ -7,7 +7,7 @@ phases add fields with defaults so existing data keeps validating.
 
 import hashlib
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Literal, Self
 
 from pydantic import (
@@ -159,6 +159,50 @@ class Paper(_Model):
             return f"{id_type}:{value}"
         digest = hashlib.sha256(normalize_title(self.title).encode()).hexdigest()[:16]
         return f"title:{digest}|{self.year if self.year is not None else ''}"
+
+
+# --- Research brief and retrieval -----------------------------------------------------------
+
+
+class ResearchBrief(_Model):
+    """What a run is about: the question plus the scope used to search and screen papers."""
+
+    question: str = Field(min_length=1)
+    subject: str | None = Field(
+        default=None, description="Short name of the subject; defaults to the question."
+    )
+    domain: str | None = Field(
+        default=None, description="Application domain, e.g. 'industrial maintenance'."
+    )
+    inclusion: tuple[str, ...] = ()
+    exclusion: tuple[str, ...] = ()
+    since: date | None = Field(
+        default=None,
+        description="Lower bound on the publication date; any paper since then is in period.",
+    )
+
+    @property
+    def topic(self) -> str:
+        """The subject if set, otherwise the question."""
+        return self.subject or self.question
+
+
+DocumentStatus = Literal["full_text", "abstract_only", "unavailable"]
+
+
+class Document(_Model):
+    """The text retrieved for one paper, and how it was obtained."""
+
+    paper_key: str = Field(min_length=1)
+    status: DocumentStatus
+    text: str | None = None
+    route: str | None = Field(default=None, description="Retrieval route, e.g. 'unpaywall'.")
+
+    @model_validator(mode="after")
+    def _text_matches_status(self) -> Self:
+        if (self.status == "unavailable") != (self.text is None):
+            raise ValueError("text must be set unless status is 'unavailable'")
+        return self
 
 
 # --- Evidence and reports -------------------------------------------------------------------
