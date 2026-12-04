@@ -1,0 +1,223 @@
+"""Command-line interface: ``litsynth run`` and ``litsynth agents``.
+
+The report goes to stdout (or ``--out``); progress, the screening summary and the usage table
+go to stderr, so ``litsynth run "..." > report.md`` works.
+
+Exit codes: 0 completed, 2 configuration error, 3 stopped by the cost cap (partial report
+written), 4 LLM authentication error, 5 screening coverage error.
+"""
+
+import asyncio
+import contextlib
+import io
+import sys
+from collections import Counter
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from enum import IntEnum
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from pydantic import ValidationError
+from rich.console import Console
+from rich.table import Table
+
+from litsynth.agents.pipeline import PipelineConfig
+from litsynth.agents.registry import AgentRegistry
+from litsynth.core.errors import (
+    AgentError,
+    LLMAuthenticationError,
+    LLMConfigError,
+    ScreeningCoverageError,
+)
+from litsynth.core.models import ResearchBrief
+from litsynth.core.settings import Settings, load_settings
+from litsynth.graph.runner import RunResult, run_pipeline
+from litsynth.llm.usage import UsageReport
+from litsynth.output.markdown import render_markdown
+
+app = typer.Typer(
+    name="litsynth",
+    help="Search, screen and synthesize the scholarly literature on a research question.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+err = Console(stderr=True)
+
+STATUS_ORDER = ("accepted", "no_pdf", "ambiguous", "rejected", "shortlisted")
+
+
+class Exit(IntEnum):
+    OK = 0
+    CONFIG = 2
+    BUDGET = 3
+    AUTH = 4
+    COVERAGE = 5
+
+
+def _fail(message: str, code: Exit) -> typer.Exit:
+    err.print(f"[bold red]Error:[/] {message}", highlight=False)
+    return typer.Exit(code)
+
+
+def _parse_cost_cap(value: str | None) -> Decimal | None:
+    if value is None:
+        return None
+    try:
+        cap = Decimal(value)
+    except InvalidOperation:
+        raise typer.BadParameter("must be a number of USD, e.g. 0.50") from None
+    if not cap.is_finite() or cap < 0:
+        raise typer.BadParameter("must be a number of USD, at least 0")
+    return cap
+
+
+def _settings(cost_cap: Decimal | None) -> Settings:
+    try:
+        return load_settings(run_cost_cap_usd=cost_cap) if cost_cap is not None else load_settings()
+    except ValidationError as error:
+        raise _fail(f"invalid settings in .env or the environment:\n{error}", Exit.CONFIG) from None
+
+
+def screening_table(result: RunResult) -> Table:
+    counts: Counter[str] = Counter(d.status for d in result.state.decisions.values())
+    table = Table(title="Screening", title_justify="left")
+    table.add_column("Status")
+    table.add_column("Papers", justify="right")
+    for status in STATUS_ORDER:
+        if counts[status]:
+            table.add_row(status, str(counts[status]))
+    table.add_row("total", str(sum(counts.values())), style="bold")
+    return table
+
+
+def usage_table(usage: UsageReport) -> Table:
+    table = Table(title="LLM usage", title_justify="left")
+    for column in ("Agent", "Calls", "Input tokens", "Output tokens", "Cost (USD)"):
+        table.add_column(column, justify="left" if column == "Agent" else "right")
+    rows = [*usage.agents.items(), ("total", usage.total)]
+    for name, agent in rows:
+        table.add_row(
+            name,
+            str(agent.calls),
+            f"{agent.input_tokens:,}",
+            f"{agent.output_tokens:,}",
+            f"{agent.cost_usd:.4f}",
+            style="bold" if name == "total" else None,
+        )
+    table.caption = f"Cap ${usage.cap_usd}, remaining ${usage.remaining_usd:.4f}"
+    return table
+
+
+@app.command()
+def run(
+    question: Annotated[str, typer.Argument(help="The research question.")],
+    subject: Annotated[str | None, typer.Option(help="Short name of the subject.")] = None,
+    domain: Annotated[
+        str | None, typer.Option(help="Application domain, e.g. 'industrial maintenance'.")
+    ] = None,
+    since: Annotated[
+        datetime | None,
+        typer.Option(formats=["%Y-%m-%d"], help="Only papers published since this date."),
+    ] = None,
+    include: Annotated[
+        list[str] | None, typer.Option("--include", "-i", help="Inclusion criterion (repeatable).")
+    ] = None,
+    exclude: Annotated[
+        list[str] | None, typer.Option("--exclude", "-x", help="Exclusion criterion (repeatable).")
+    ] = None,
+    max_results: Annotated[int, typer.Option(min=1, help="Most search results.")] = 50,
+    max_full_text: Annotated[
+        int | None,
+        typer.Option(min=0, help="Most full texts to read (default: config/pipeline.yaml)."),
+    ] = None,
+    out: Annotated[
+        Path | None, typer.Option("--out", "-o", help="Write the report here, not to stdout.")
+    ] = None,
+    cost_cap: Annotated[
+        str | None,
+        typer.Option(
+            help="Per-run cost cap in USD (default: LITSYNTH_RUN_COST_CAP_USD).",
+            callback=_parse_cost_cap,
+        ),
+    ] = None,
+    config_dir: Annotated[
+        Path, typer.Option(help="Directory with agents.yaml, models.yaml and pipeline.yaml.")
+    ] = Path("config"),
+) -> None:
+    """Run the full pipeline for QUESTION and write a Markdown report."""
+    settings = _settings(cost_cap)  # type: ignore[arg-type]  # converted by _parse_cost_cap
+    brief = ResearchBrief(
+        question=question,
+        subject=subject,
+        domain=domain,
+        inclusion=tuple(include or ()),
+        exclusion=tuple(exclude or ()),
+        since=since.date() if since else None,
+    )
+    try:
+        result = asyncio.run(
+            run_pipeline(
+                brief,
+                settings=settings,
+                config_dir=config_dir,
+                max_results=max_results,
+                max_full_text=max_full_text,
+            )
+        )
+    except (AgentError, LLMConfigError) as error:
+        raise _fail(str(error), Exit.CONFIG) from None
+    except LLMAuthenticationError as error:
+        raise _fail(str(error), Exit.AUTH) from None
+    except ScreeningCoverageError as error:
+        raise _fail(str(error), Exit.COVERAGE) from None
+
+    report = render_markdown(result.state)
+    if out is None:
+        # Redirected output (`> report.md`) must be UTF-8 whatever the console code page.
+        with contextlib.suppress(AttributeError, io.UnsupportedOperation):
+            sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+        typer.echo(report, nl=False)
+    else:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(report, encoding="utf-8")
+        err.print(f"Report written to {out}", highlight=False)
+    err.print(screening_table(result))
+    err.print(usage_table(result.usage))
+    if result.stopped is not None:
+        err.print(f"[bold yellow]Stopped early:[/] {result.stopped.message}", highlight=False)
+        raise typer.Exit(Exit.BUDGET)
+
+
+@app.command()
+def agents(
+    config_dir: Annotated[
+        Path, typer.Option(help="Directory with agents.yaml and pipeline.yaml.")
+    ] = Path("config"),
+) -> None:
+    """List the enabled agents and the agent configured for each pipeline stage."""
+    try:
+        registry = AgentRegistry.from_config(config_dir / "agents.yaml")
+        pipeline = PipelineConfig.load(config_dir / "pipeline.yaml")
+    except AgentError as error:
+        raise _fail(str(error), Exit.CONFIG) from None
+    stage_of: dict[str, list[str]] = {}
+    for stage, name in pipeline.stages.items():
+        stage_of.setdefault(name, []).append(stage)
+
+    table = Table(title="Agents", title_justify="left")
+    for column in ("Agent", "Stages", "LLM", "Description"):
+        table.add_column(column)
+    for name in registry.names():
+        agent_cls = registry.get(name)
+        table.add_row(
+            name,
+            ", ".join(stage_of.get(name, [])) or "-",
+            "yes" if agent_cls.needs_llm else "no",
+            agent_cls.description,
+        )
+    Console().print(table)
+    missing = sorted(set(stage_of) - set(registry.names()))
+    if missing:
+        raise _fail(f"pipeline.yaml names agents that are not enabled: {missing}", Exit.CONFIG)
