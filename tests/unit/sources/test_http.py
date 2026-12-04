@@ -238,7 +238,7 @@ async def test_default_limiter_and_jitter() -> None:
 
 @respx.mock
 async def test_recorded_fixture_round_trip(fixture_text: Callable[..., str]) -> None:
-    body = fixture_text("sources", "sample.json")
+    body = fixture_text("sources", "paper_search", "search_hal.json")
     respx.get(URL).respond(200, text=body)
     async with httpx.AsyncClient() as client:
         assert await make_http(FakeClock(), client).get_json(URL) == json.loads(body)
