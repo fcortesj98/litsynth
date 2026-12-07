@@ -1,0 +1,72 @@
+{
+ "content": [
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"hal:hal-05775660\",\n  \"title\": \"Towards Ontology-Guided and Traceable GraphRAG for Legal Knowledge in Industrial Maintenance\",\n  \"authors\": \"Génesis Montenegro\",\n  \"abstract\": \"Regulatory industrial maintenance relies on legal texts that are numerous, evolving, and highly interconnected. GraphRAG extends Retrieval-Augmented Generation (RAG) by integrating knowledge graphs (KGs) into retrieval and answer generation, offering a promising approach for exploiting the semantic ...\",\n  \"doi\": \"\",\n  \"published_date\": \"2026-01-01T00:00:00\",\n  \"pdf_url\": \"https://inria.hal.science/hal-05775660/document\",\n  \"url\": \"https://inria.hal.science/hal-05775660v1\",\n  \"source\": \"hal\",\n  \"updated_date\": \"\",\n  \"categories\": \"\",\n  \"keywords\": \"\",\n  \"citations\": 0,\n  \"references\": \"\",\n  \"extra\": \"\"\n}"
+  },
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"hal:hal-05800310\",\n  \"title\": \"Beyond Provenance: Auditability as an Interaction Criterion for RAG-Based Industrial Decision Support\",\n  \"authors\": \"Christophe Denis\",\n  \"abstract\": \"Retrieval-augmented generation (RAG) composes answers from retrieved passages, yet users may be unable to diagnose how an answer was constructed or resume search when its support fails. This perspective paper argues that auditability should be judged not by provenance alone, but by whether an ...\",\n  \"doi\": \"\",\n  \"published_date\": \"2026-01-01T00:00:00\",\n  \"pdf_url\": \"https://hal.sorbonne-universite.fr/hal-05800310/document\",\n  \"url\": \"https://hal.sorbonne-universite.fr/hal-05800310v1\",\n  \"source\": \"hal\",\n  \"updated_date\": \"\",\n  \"categories\": \"\",\n  \"keywords\": \"\",\n  \"citations\": 0,\n  \"references\": \"\",\n  \"extra\": \"\"\n}"
+  },
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"hal:tel-05523657\",\n  \"title\": \"Vers une transformation numérique des PME industrielles par le TALN, les grands modèles de langage et le RAG : une contribution méthodologique\",\n  \"authors\": \"Mathieu Bourdin\",\n  \"abstract\": \"Cette thèse explore l’intégration du Traitement Automatique du Langage Naturel (TALN) et des Grands Modèles de Langage (LLM) dans les Petites et Moyennes Entreprises (PME) industrielles, dans le cadre de l’Industrie 4.0. Bien que cruciales pour l’économie mondiale, ces entreprises rencontrent des ...\",\n  \"doi\": \"10.70675/49dc1187zf05az48e9z850cz959329b68490\",\n  \"published_date\": \"2025-01-01T00:00:00\",\n  \"pdf_url\": \"https://pastel.hal.science/tel-05523657/document\",\n  \"url\": \"https://pastel.hal.science/tel-05523657v1\",\n  \"source\": \"hal\",\n  \"updated_date\": \"\",\n  \"categories\": \"\",\n  \"keywords\": \"\",\n  \"citations\": 0,\n  \"references\": \"\",\n  \"extra\": \"\"\n}"
+  }
+ ],
+ "structuredContent": {
+  "result": [
+   {
+    "paper_id": "hal:hal-05775660",
+    "title": "Towards Ontology-Guided and Traceable GraphRAG for Legal Knowledge in Industrial Maintenance",
+    "authors": "Génesis Montenegro",
+    "abstract": "Regulatory industrial maintenance relies on legal texts that are numerous, evolving, and highly interconnected. GraphRAG extends Retrieval-Augmented Generation (RAG) by integrating knowledge graphs (KGs) into retrieval and answer generation, offering a promising approach for exploiting the semantic ...",
+    "doi": "",
+    "published_date": "2026-01-01T00:00:00",
+    "pdf_url": "https://inria.hal.science/hal-05775660/document",
+    "url": "https://inria.hal.science/hal-05775660v1",
+    "source": "hal",
+    "updated_date": "",
+    "categories": "",
+    "keywords": "",
+    "citations": 0,
+    "references": "",
+    "extra": ""
+   },
+   {
+    "paper_id": "hal:hal-05800310",
+    "title": "Beyond Provenance: Auditability as an Interaction Criterion for RAG-Based Industrial Decision Support",
+    "authors": "Christophe Denis",
+    "abstract": "Retrieval-augmented generation (RAG) composes answers from retrieved passages, yet users may be unable to diagnose how an answer was constructed or resume search when its support fails. This perspective paper argues that auditability should be judged not by provenance alone, but by whether an ...",
+    "doi": "",
+    "published_date": "2026-01-01T00:00:00",
+    "pdf_url": "https://hal.sorbonne-universite.fr/hal-05800310/document",
+    "url": "https://hal.sorbonne-universite.fr/hal-05800310v1",
+    "source": "hal",
+    "updated_date": "",
+    "categories": "",
+    "keywords": "",
+    "citations": 0,
+    "references": "",
+    "extra": ""
+   },
+   {
+    "paper_id": "hal:tel-05523657",
+    "title": "Vers une transformation numérique des PME industrielles par le TALN, les grands modèles de langage et le RAG : une contribution méthodologique",
+    "authors": "Mathieu Bourdin",
+    "abstract": "Cette thèse explore l’intégration du Traitement Automatique du Langage Naturel (TALN) et des Grands Modèles de Langage (LLM) dans les Petites et Moyennes Entreprises (PME) industrielles, dans le cadre de l’Industrie 4.0. Bien que cruciales pour l’économie mondiale, ces entreprises rencontrent des ...",
+    "doi": "10.70675/49dc1187zf05az48e9z850cz959329b68490",
+    "published_date": "2025-01-01T00:00:00",
+    "pdf_url": "https://pastel.hal.science/tel-05523657/document",
+    "url": "https://pastel.hal.science/tel-05523657v1",
+    "source": "hal",
+    "updated_date": "",
+    "categories": "",
+    "keywords": "",
+    "citations": 0,
+    "references": "",
+    "extra": ""
+   }
+  ]
+ },
+ "isError": false
+}

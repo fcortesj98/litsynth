@@ -1,0 +1,72 @@
+{
+ "content": [
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"10.5040/9781350865778\",\n  \"title\": \"Master Retrieval-Augmented Generation (RAG) Systems\",\n  \"authors\": \"\",\n  \"abstract\": \"\",\n  \"doi\": \"10.5040/9781350865778\",\n  \"published_date\": \"2024-01-01T00:00:00\",\n  \"pdf_url\": \"\",\n  \"url\": \"https://doi.org/10.5040/9781350865778\",\n  \"source\": \"crossref\",\n  \"updated_date\": \"\",\n  \"categories\": \"other\",\n  \"keywords\": \"\",\n  \"citations\": 1,\n  \"references\": \"\",\n  \"extra\": \"{'publisher': 'Packt', 'container_title': 'Master Retrieval-Augmented Generation (RAG) Systems', 'volume': '', 'issue': '', 'page': '', 'issn': [], 'isbn': [], 'crossref_type': 'other', 'member': '2984', 'prefix': '10.5040'}\"\n}"
+  },
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"10.1109/icsme58944.2024.00040\",\n  \"title\": \"Improving Retrieval-Augmented Code Comment Generation by Retrieving for Generation\",\n  \"authors\": \"Hanzhen Lu; Zhongxin Liu\",\n  \"abstract\": \"\",\n  \"doi\": \"10.1109/icsme58944.2024.00040\",\n  \"published_date\": \"2024-10-06T00:00:00\",\n  \"pdf_url\": \"\",\n  \"url\": \"https://doi.org/10.1109/icsme58944.2024.00040\",\n  \"source\": \"crossref\",\n  \"updated_date\": \"\",\n  \"categories\": \"proceedings-article\",\n  \"keywords\": \"\",\n  \"citations\": 5,\n  \"references\": \"\",\n  \"extra\": \"{'publisher': 'IEEE', 'container_title': '2024 IEEE International Conference on Software Maintenance and Evolution (ICSME)', 'volume': '', 'issue': '', 'page': '350-362', 'issn': [], 'isbn': [], 'crossref_type': 'proceedings-article', 'member': '263', 'prefix': '10.1109'}\"\n}"
+  },
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"10.21203/rs.3.rs-11333020/v1\",\n  \"title\": \"A SHAP-Guided Retrieval-Augmented Generation Framework for Predictive Maintenance Decision Support\",\n  \"authors\": \"AHMED AIT HADJ IAICH; Smail ZAKI; Mohamed ABOUSSALEH\",\n  \"abstract\": \"<title>Abstract</title>\\n                <p>Predictive maintenance models can reach high detection performance, but their outputs often remain difficult to operationalize in industrial environments, where maintenance decisions require interpretability and actionable guidance. Existing approaches ...\",\n  \"doi\": \"10.21203/rs.3.rs-11333020/v1\",\n  \"published_date\": \"2026-10-28T00:00:00\",\n  \"pdf_url\": \"\",\n  \"url\": \"https://doi.org/10.21203/rs.3.rs-11333020/v1\",\n  \"source\": \"crossref\",\n  \"updated_date\": \"\",\n  \"categories\": \"posted-content\",\n  \"keywords\": \"\",\n  \"citations\": 0,\n  \"references\": \"\",\n  \"extra\": \"{'publisher': 'Springer Science and Business Media LLC', 'container_title': '', 'volume': '', 'issue': '', 'page': '', 'issn': [], 'isbn': [], 'crossref_type': 'posted-content', 'member': '297', 'prefix': '10.21203'}\"\n}"
+  }
+ ],
+ "structuredContent": {
+  "result": [
+   {
+    "paper_id": "10.5040/9781350865778",
+    "title": "Master Retrieval-Augmented Generation (RAG) Systems",
+    "authors": "",
+    "abstract": "",
+    "doi": "10.5040/9781350865778",
+    "published_date": "2024-01-01T00:00:00",
+    "pdf_url": "",
+    "url": "https://doi.org/10.5040/9781350865778",
+    "source": "crossref",
+    "updated_date": "",
+    "categories": "other",
+    "keywords": "",
+    "citations": 1,
+    "references": "",
+    "extra": "{'publisher': 'Packt', 'container_title': 'Master Retrieval-Augmented Generation (RAG) Systems', 'volume': '', 'issue': '', 'page': '', 'issn': [], 'isbn': [], 'crossref_type': 'other', 'member': '2984', 'prefix': '10.5040'}"
+   },
+   {
+    "paper_id": "10.1109/icsme58944.2024.00040",
+    "title": "Improving Retrieval-Augmented Code Comment Generation by Retrieving for Generation",
+    "authors": "Hanzhen Lu; Zhongxin Liu",
+    "abstract": "",
+    "doi": "10.1109/icsme58944.2024.00040",
+    "published_date": "2024-10-06T00:00:00",
+    "pdf_url": "",
+    "url": "https://doi.org/10.1109/icsme58944.2024.00040",
+    "source": "crossref",
+    "updated_date": "",
+    "categories": "proceedings-article",
+    "keywords": "",
+    "citations": 5,
+    "references": "",
+    "extra": "{'publisher': 'IEEE', 'container_title': '2024 IEEE International Conference on Software Maintenance and Evolution (ICSME)', 'volume': '', 'issue': '', 'page': '350-362', 'issn': [], 'isbn': [], 'crossref_type': 'proceedings-article', 'member': '263', 'prefix': '10.1109'}"
+   },
+   {
+    "paper_id": "10.21203/rs.3.rs-11333020/v1",
+    "title": "A SHAP-Guided Retrieval-Augmented Generation Framework for Predictive Maintenance Decision Support",
+    "authors": "AHMED AIT HADJ IAICH; Smail ZAKI; Mohamed ABOUSSALEH",
+    "abstract": "<title>Abstract</title>\n                <p>Predictive maintenance models can reach high detection performance, but their outputs often remain difficult to operationalize in industrial environments, where maintenance decisions require interpretability and actionable guidance. Existing approaches ...",
+    "doi": "10.21203/rs.3.rs-11333020/v1",
+    "published_date": "2026-10-28T00:00:00",
+    "pdf_url": "",
+    "url": "https://doi.org/10.21203/rs.3.rs-11333020/v1",
+    "source": "crossref",
+    "updated_date": "",
+    "categories": "posted-content",
+    "keywords": "",
+    "citations": 0,
+    "references": "",
+    "extra": "{'publisher': 'Springer Science and Business Media LLC', 'container_title': '', 'volume': '', 'issue': '', 'page': '', 'issn': [], 'isbn': [], 'crossref_type': 'posted-content', 'member': '297', 'prefix': '10.21203'}"
+   }
+  ]
+ },
+ "isError": false
+}

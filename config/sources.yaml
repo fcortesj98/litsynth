@@ -1,15 +1,55 @@
-# Scholarly sources searched by the pipeline (docs/adr/0009-source-layer.md).
+# Scholarly sources searched by the pipeline (docs/adr/0010-mcp-first-sources.md).
 #
-# Direct clients for open sources. Rates are conservative defaults that respect each
-# provider's documented limits; API keys and the contact email belong in .env, never here.
+# Each source is one search tool of an MCP server; adding a source is a YAML entry, not code.
+# `env` maps a server's variable to the NAME of one of ours (.env or the environment); values
+# never go in this file. Tools that reach unauthorized copies of papers (Sci-Hub, LibGen, ...)
+# or scrape sites are refused by litsynth whatever is written here.
+
+servers:
+  # https://github.com/openags/paper-search-mcp (MIT). Pinned to a commit: release 0.1.4 has a
+  # broken HAL tool. `mcp<2` because the server is written for the MCP SDK 1.x. Needs git.
+  paper_search:
+    command: uvx
+    args:
+      - --from
+      - git+https://github.com/openags/paper-search-mcp@cab1b5cc276a0cd004a0044003926a6440088049
+      - --with
+      - mcp<2
+      - paper-search-mcp
+    env:
+      PAPER_SEARCH_MCP_OPENALEX_EMAIL: LITSYNTH_CONTACT_EMAIL
+      PAPER_SEARCH_MCP_OPENALEX_API_KEY: OPENALEX_API_KEY
+      PAPER_SEARCH_MCP_SEMANTIC_SCHOLAR_API_KEY: SEMANTIC_SCHOLAR_API_KEY
+
+# Placeholders in arguments: {text}, {limit}, {since}, {since_year}. An argument that uses a
+# date placeholder is left out when the run has no --since.
 sources:
   openalex:
+    server: paper_search
+    tool: search_openalex
+    arguments: {query: "{text}", max_results: "{limit}", filter: "from_publication_date:{since}"}
+    id_type: openalex
     rate_per_second: 5
   crossref:
+    server: paper_search
+    tool: search_crossref
+    arguments: {query: "{text}", max_results: "{limit}", filter: "from-pub-date:{since}"}
+    fields: {publication_type: categories}   # this server puts the Crossref type there
     rate_per_second: 5
   arxiv:
+    server: paper_search
+    tool: search_arxiv
+    arguments: {query: "{text}", max_results: "{limit}"}
+    id_type: arxiv
     rate_per_second: 0.33     # arXiv asks for at most one request every 3 seconds
   semantic_scholar:
+    server: paper_search
+    tool: search_semantic
+    arguments: {query: "{text}", max_results: "{limit}", year: "{since_year}-"}
+    id_type: s2
     rate_per_second: 1        # shared public rate; set SEMANTIC_SCHOLAR_API_KEY for your own
   hal:
+    server: paper_search
+    tool: search_hal
+    arguments: {query: "{text}", max_results: "{limit}"}
     rate_per_second: 2

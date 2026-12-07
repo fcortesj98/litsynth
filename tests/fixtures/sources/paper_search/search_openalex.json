@@ -1,0 +1,72 @@
+{
+ "content": [
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"W4409180333\",\n  \"title\": \"An ontology-based retrieval augmented generation procedure for a voice-controlled maintenance assistant\",\n  \"authors\": \"Heiner Ludwig; Thorsten Schmidt; Mathias Kühn\",\n  \"abstract\": \"This paper presents a novel approach to support complex maintenance procedures through a dialogue-driven digital assistant using an ontology-based retrieval augmented generation method. The core of the proposed system relies on the strong formalisation capabilities of the graph-based Web Ontology ...\",\n  \"doi\": \"10.1016/j.compind.2025.104289\",\n  \"published_date\": \"2025-04-05T00:00:00\",\n  \"pdf_url\": \"https://doi.org/10.1016/j.compind.2025.104289\",\n  \"url\": \"https://doi.org/10.1016/j.compind.2025.104289\",\n  \"source\": \"openalex\",\n  \"updated_date\": \"\",\n  \"categories\": \"Ontology; Computer science; Information retrieval; Aircraft maintenance; Natural language processing\",\n  \"keywords\": \"\",\n  \"citations\": 23,\n  \"references\": \"W1654805921; W2009588651; W2937644726; W3017604292; W3019980481; W3093283310; W3095741271; W3110866188; W3163086318; W3200412126; W3206982614; W3216133836; W4206441910; W4311000453; W4378363825; W4381431286; W4385570710; W4386148138; W4386371067; W4386716614; W4389984066; W4391876619; W4392616695; W4393039419; W4395686609; W4399305008; W4401836449; W4402192457; W7001235903; W7014332934\",\n  \"extra\": \"{'is_oa': True, 'pdf_is_direct': False}\"\n}"
+  },
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"W7129694209\",\n  \"title\": \"A Multi-Agent and synergistic Knowledge Graph retrieval-augmented generation framework for intelligent maintenance\",\n  \"authors\": \"Jia Lin; Chong Chen; Tao Wang; Zhuowei Wang; Lianglun Cheng\",\n  \"abstract\": \"\",\n  \"doi\": \"10.1016/j.jmsy.2026.02.016\",\n  \"published_date\": \"2026-02-17T00:00:00\",\n  \"pdf_url\": \"\",\n  \"url\": \"https://doi.org/10.1016/j.jmsy.2026.02.016\",\n  \"source\": \"openalex\",\n  \"updated_date\": \"\",\n  \"categories\": \"Computer science; Embedding; Knowledge base; Software engineering; Systems engineering\",\n  \"keywords\": \"\",\n  \"citations\": 28,\n  \"references\": \"W2991521245; W3003265726; W3014085469; W3026339528; W3027879771; W3135367836; W3173777717; W4285209227; W4312884991; W4385565351; W4387800173; W4390563409; W4390692489; W4392309537; W4392607872; W4394863082; W4394992912; W4395686609; W4396542101; W4396815229; W4400231894; W4402277737; W4403022873; W4404238138; W4404565335; W4404783159; W4404856624; W4405638257; W4407167514; W4407462805; W4408323902; W4409724271; W4410428037; W4411549467; W4412427276; W4414413599; W4416014822; W4416034797; W7133224126\",\n  \"extra\": \"{'is_oa': False, 'pdf_is_direct': False}\"\n}"
+  },
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"W7128631578\",\n  \"title\": \"Using Retrieval-Augmented Generation for Fault Prediction and Maintenance on the Factory Floor\",\n  \"authors\": \"Adhir Soechit; Patrick A. Hosein\",\n  \"abstract\": \"In the rapidly evolving landscape of Industry 4.0, predictive maintenance is crucial for maximizing operational uptime and efficiency. Traditional predictive maintenance approaches, often reliant on static models, face challenges in addressing novel anomalies and providing contextually rich, ...\",\n  \"doi\": \"10.1109/ictmod66732.2025.11371787\",\n  \"published_date\": \"2025-10-20T00:00:00\",\n  \"pdf_url\": \"\",\n  \"url\": \"https://doi.org/10.1109/ictmod66732.2025.11371787\",\n  \"source\": \"openalex\",\n  \"updated_date\": \"\",\n  \"categories\": \"Predictive maintenance; Factory (object-oriented programming); Documentation; Computer science; Engineering\",\n  \"keywords\": \"\",\n  \"citations\": 2,\n  \"references\": \"\",\n  \"extra\": \"{'is_oa': False, 'pdf_is_direct': False}\"\n}"
+  }
+ ],
+ "structuredContent": {
+  "result": [
+   {
+    "paper_id": "W4409180333",
+    "title": "An ontology-based retrieval augmented generation procedure for a voice-controlled maintenance assistant",
+    "authors": "Heiner Ludwig; Thorsten Schmidt; Mathias Kühn",
+    "abstract": "This paper presents a novel approach to support complex maintenance procedures through a dialogue-driven digital assistant using an ontology-based retrieval augmented generation method. The core of the proposed system relies on the strong formalisation capabilities of the graph-based Web Ontology ...",
+    "doi": "10.1016/j.compind.2025.104289",
+    "published_date": "2025-04-05T00:00:00",
+    "pdf_url": "https://doi.org/10.1016/j.compind.2025.104289",
+    "url": "https://doi.org/10.1016/j.compind.2025.104289",
+    "source": "openalex",
+    "updated_date": "",
+    "categories": "Ontology; Computer science; Information retrieval; Aircraft maintenance; Natural language processing",
+    "keywords": "",
+    "citations": 23,
+    "references": "W1654805921; W2009588651; W2937644726; W3017604292; W3019980481; W3093283310; W3095741271; W3110866188; W3163086318; W3200412126; W3206982614; W3216133836; W4206441910; W4311000453; W4378363825; W4381431286; W4385570710; W4386148138; W4386371067; W4386716614; W4389984066; W4391876619; W4392616695; W4393039419; W4395686609; W4399305008; W4401836449; W4402192457; W7001235903; W7014332934",
+    "extra": "{'is_oa': True, 'pdf_is_direct': False}"
+   },
+   {
+    "paper_id": "W7129694209",
+    "title": "A Multi-Agent and synergistic Knowledge Graph retrieval-augmented generation framework for intelligent maintenance",
+    "authors": "Jia Lin; Chong Chen; Tao Wang; Zhuowei Wang; Lianglun Cheng",
+    "abstract": "",
+    "doi": "10.1016/j.jmsy.2026.02.016",
+    "published_date": "2026-02-17T00:00:00",
+    "pdf_url": "",
+    "url": "https://doi.org/10.1016/j.jmsy.2026.02.016",
+    "source": "openalex",
+    "updated_date": "",
+    "categories": "Computer science; Embedding; Knowledge base; Software engineering; Systems engineering",
+    "keywords": "",
+    "citations": 28,
+    "references": "W2991521245; W3003265726; W3014085469; W3026339528; W3027879771; W3135367836; W3173777717; W4285209227; W4312884991; W4385565351; W4387800173; W4390563409; W4390692489; W4392309537; W4392607872; W4394863082; W4394992912; W4395686609; W4396542101; W4396815229; W4400231894; W4402277737; W4403022873; W4404238138; W4404565335; W4404783159; W4404856624; W4405638257; W4407167514; W4407462805; W4408323902; W4409724271; W4410428037; W4411549467; W4412427276; W4414413599; W4416014822; W4416034797; W7133224126",
+    "extra": "{'is_oa': False, 'pdf_is_direct': False}"
+   },
+   {
+    "paper_id": "W7128631578",
+    "title": "Using Retrieval-Augmented Generation for Fault Prediction and Maintenance on the Factory Floor",
+    "authors": "Adhir Soechit; Patrick A. Hosein",
+    "abstract": "In the rapidly evolving landscape of Industry 4.0, predictive maintenance is crucial for maximizing operational uptime and efficiency. Traditional predictive maintenance approaches, often reliant on static models, face challenges in addressing novel anomalies and providing contextually rich, ...",
+    "doi": "10.1109/ictmod66732.2025.11371787",
+    "published_date": "2025-10-20T00:00:00",
+    "pdf_url": "",
+    "url": "https://doi.org/10.1109/ictmod66732.2025.11371787",
+    "source": "openalex",
+    "updated_date": "",
+    "categories": "Predictive maintenance; Factory (object-oriented programming); Documentation; Computer science; Engineering",
+    "keywords": "",
+    "citations": 2,
+    "references": "",
+    "extra": "{'is_oa': False, 'pdf_is_direct': False}"
+   }
+  ]
+ },
+ "isError": false
+}

@@ -1,0 +1,194 @@
+import json
+import logging
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from mcp.types import CallToolResult, ImageContent, TextContent
+
+from litsynth.sources.parsing import (
+    ToolResultError,
+    clean_text,
+    extract_records,
+    identifier,
+    lookup,
+    parse_record,
+    parse_records,
+)
+
+
+def recorded(fixture_text: Callable[..., str], name: str) -> CallToolResult:
+    return CallToolResult.model_validate(
+        json.loads(fixture_text("sources", "paper_search", f"{name}.json"))
+    )
+
+
+def text_result(*texts: str) -> CallToolResult:
+    return CallToolResult(content=[TextContent(type="text", text=t) for t in texts])
+
+
+@pytest.mark.parametrize(
+    ("tool", "id_type", "fields", "keys"),
+    [
+        (
+            "search_openalex",
+            "openalex",
+            {},
+            [
+                "doi:10.1016/j.compind.2025.104289",
+                "doi:10.1016/j.jmsy.2026.02.016",
+                "doi:10.1109/ictmod66732.2025.11371787",
+            ],
+        ),
+        (
+            "search_crossref",
+            None,
+            {"publication_type": "categories"},
+            [
+                "doi:10.5040/9781350865778",
+                "doi:10.1109/icsme58944.2024.00040",
+                "doi:10.21203/rs.3.rs-11333020/v1",
+            ],
+        ),
+        ("search_arxiv", "arxiv", {}, ["arxiv:2506.06962", "arxiv:2504.13684", "arxiv:2504.17204"]),
+    ],
+)
+def test_recorded_results(
+    fixture_text: Callable[..., str],
+    tool: str,
+    id_type: Any,
+    fields: dict[str, str],
+    keys: list[str],
+) -> None:
+    result = recorded(fixture_text, tool)
+    papers = parse_records(extract_records(result), source="s", id_type=id_type, fields=fields)
+    assert [p.key for p in papers] == keys
+    # The text content gives the same papers when there is no structured content.
+    text_only = result.model_copy(update={"structuredContent": None})
+    again = parse_records(extract_records(text_only), source="s", id_type=id_type, fields=fields)
+    assert again == papers
+
+
+def test_recorded_field_mapping(fixture_text: Callable[..., str]) -> None:
+    openalex = parse_records(
+        extract_records(recorded(fixture_text, "search_openalex")),
+        source="openalex",
+        id_type="openalex",
+    )[0]
+    assert openalex.ids.openalex == "W4409180333"
+    assert openalex.year == 2025
+    assert openalex.authors[2].name == "Mathias K\u00fchn"
+    assert openalex.citation_count == 23
+    assert openalex.is_open_access is True
+    assert openalex.sources == frozenset({"openalex"})
+    assert openalex.abstract is not None
+    crossref = parse_records(
+        extract_records(recorded(fixture_text, "search_crossref")),
+        source="crossref",
+        fields={"publication_type": "categories"},
+    )[1]
+    assert crossref.publication_type == "proceedings_article"
+    assert crossref.venue is not None
+    assert crossref.venue.startswith("2024 IEEE International Conference")
+    hal = parse_records(extract_records(recorded(fixture_text, "search_hal")), source="hal")
+    assert [p.year for p in hal] == [2026, 2026, 2025]
+    assert hal[0].key.startswith("title:")
+
+
+def test_extract_records_shapes() -> None:
+    record = {"title": "T"}
+    assert extract_records(CallToolResult(content=[], structuredContent={"papers": [record]})) == [
+        record
+    ]
+    assert extract_records(text_result(json.dumps({"results": [record]}))) == [record]
+    assert extract_records(text_result(json.dumps(record))) == [record]
+    assert extract_records(text_result(str([record]))) == [record]
+    assert extract_records(text_result(json.dumps(record), json.dumps(record))) == [record] * 2
+    assert extract_records(CallToolResult(content=[])) == []
+    image = ImageContent(type="image", data="", mimeType="image/png")
+    assert extract_records(CallToolResult(content=[image])) == []
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        text_result("no results found"),
+        text_result("{not json"),
+        text_result("a", "b"),
+        CallToolResult(content=[], structuredContent={"count": 3}),
+    ],
+)
+def test_extract_records_without_a_list(result: CallToolResult) -> None:
+    with pytest.raises(ToolResultError):
+        extract_records(result)
+
+
+def test_lookup_paths_and_literals() -> None:
+    record = {"a": "", "b": {"c": 1}, "extra": "{'venue': 'V', 'n': [1]}", "j": '{"x": [2]}'}
+    assert lookup(record, "a|b.c") == 1
+    assert lookup(record, "extra.venue") == "V"
+    assert lookup(record, "extra.n") == [1]
+    assert lookup(record, "j.x") == [2]
+    assert lookup(record, "missing|a|b.c.d") is None
+    assert lookup({"s": "[unclosed"}, "s") == "[unclosed"
+
+
+def test_parse_record_variants() -> None:
+    paper = parse_record(
+        {
+            "display_name": "<b>A</b> &amp; B",
+            "author": [{"name": "Ada"}, "Grace", {"name": ""}, 3],
+            "year": 2020,
+            "doi": "bad doi",
+            "id": "2101.00001",
+            "type": "Journal Article",
+            "open_access": "yes",
+            "citations": -1,
+            "link": "https://example.org/a",
+        },
+        source="x",
+        id_type="arxiv",
+    )
+    assert paper is not None
+    assert paper.title == "A & B"
+    assert [a.name for a in paper.authors] == ["Ada", "Grace"]
+    assert paper.year == 2020
+    assert paper.key == "arxiv:2101.00001"
+    assert paper.publication_type == "journal_article"
+    assert paper.is_open_access is None
+    assert paper.citation_count is None
+    assert paper.url == "https://example.org/a"
+    minimal = parse_record(
+        {"title": "T", "authors": 5, "year": "n.d.", "url": 3, "type": 1}, source="x"
+    )
+    assert minimal is not None
+    assert (minimal.authors, minimal.year, minimal.url, minimal.publication_type) == (
+        (),
+        None,
+        None,
+        None,
+    )
+    assert parse_record({"title": " "}, source="x") is None
+    with_doi = parse_record(
+        {"title": "T", "doi": "10.1000/X", "id": "10.1000/x"}, source="x", id_type="doi"
+    )
+    assert with_doi is not None
+    assert with_doi.ids.doi == "10.1000/x"
+
+
+def test_parse_records_skips_bad_records(caplog: pytest.LogCaptureFixture) -> None:
+    records = [{"title": "Kept"}, "text", {"title": "T", "year": 3000}, {"title": None}]
+    with caplog.at_level(logging.WARNING):
+        papers = parse_records(records, source="x")
+    assert [p.title for p in papers] == ["Kept"]
+    assert "not an object" in caplog.text
+    assert "could not be parsed" in caplog.text
+
+
+def test_helpers() -> None:
+    assert clean_text("<jats:p>A\n <i>b</i></jats:p>") == "A b"
+    assert clean_text("<p></p>") is None
+    assert clean_text(None) is None
+    assert identifier("doi", "https://doi.org/10.1000/XYZ") == "10.1000/xyz"
+    assert identifier("doi", "nope") is None
+    assert identifier("doi", 4) is None
