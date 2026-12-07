@@ -1,6 +1,6 @@
 # 0009. Source layer
 
-- **Status:** accepted
+- **Status:** accepted; the direct-client part is superseded by [0010](0010-mcp-first-sources.md)
 - **Date:** 2026-12-04
 
 ## Context
