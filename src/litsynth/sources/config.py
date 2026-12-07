@@ -6,8 +6,10 @@ one of our variables (``.env`` or the environment), never to a value. See
 ``docs/adr/0010-mcp-first-sources.md``.
 """
 
+import re
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -34,23 +36,56 @@ class SourceSettings(_Model):
     timeout_seconds: float = Field(default=30.0, gt=0, le=300)
 
 
-class ServerConfig(_Model):
-    """An MCP server started as a subprocess (stdio transport)."""
+_VARIABLE = re.compile(r"\$\{([^}]*)\}")
 
-    command: str = Field(min_length=1)
+
+def variables(text: str) -> list[str]:
+    """Names of the ``${VAR}`` references in ``text``."""
+    return _VARIABLE.findall(text)
+
+
+def expand(text: str, environ: Mapping[str, str]) -> str:
+    """``text`` with each ``${VAR}`` replaced by its value; a missing variable gives ``""``."""
+    return _VARIABLE.sub(lambda m: environ.get(m.group(1), ""), text)
+
+
+class ServerConfig(_Model):
+    """An MCP server: a subprocess (``stdio``) or a remote endpoint (``streamable_http``)."""
+
+    transport: Literal["stdio", "streamable_http"] = "stdio"
+    command: str | None = Field(default=None, min_length=1)
     args: tuple[str, ...] = ()
     env: dict[str, str] = Field(
         default_factory=dict,
-        description="Server variable -> name of our variable whose value it receives.",
+        description="Server variable -> name of our variable whose value it receives (stdio).",
+    )
+    url: str | None = Field(default=None, pattern=r"^https://", description="Endpoint (HTTP).")
+    headers: dict[str, str] = Field(
+        default_factory=dict, description="HTTP headers; values may use ${VAR} from .env."
+    )
+    enabled_if_env: tuple[str, ...] = Field(
+        default=(), description="Skip this server quietly unless all these variables are set."
     )
     enabled: bool = True
 
     @model_validator(mode="after")
-    def _check_env_names(self) -> Self:
-        for name in (*self.env, *self.env.values()):
+    def _check(self) -> Self:
+        if self.transport == "stdio" and (self.command is None or self.url or self.headers):
+            raise ValueError("a stdio server needs `command` and takes no `url` or `headers`")
+        if self.transport == "streamable_http" and (
+            self.url is None or self.command or self.args or self.env
+        ):
+            raise ValueError("an HTTP server needs `url` and takes no `command`, `args` or `env`")
+        names = [*self.env, *self.env.values(), *self.enabled_if_env]
+        names += [name for value in self.headers.values() for name in variables(value)]
+        for name in names:
             if not name.isidentifier():
-                raise ValueError(f"env entries must be variable names, got {name!r}")
+                raise ValueError(f"expected a variable name, got {name!r}")
         return self
+
+    def missing_env(self, environ: Mapping[str, str]) -> list[str]:
+        """Variables in `enabled_if_env` that are not set."""
+        return [name for name in self.enabled_if_env if not environ.get(name)]
 
 
 class SourceConfig(SourceSettings):
@@ -63,6 +98,12 @@ class SourceConfig(SourceSettings):
     )
     id_type: IdType | None = Field(
         default=None, description="What kind of identifier the record's ID field holds."
+    )
+    results_path: str | None = Field(
+        default=None, description="Dotted path to the record list, if not found automatically."
+    )
+    max_limit: int | None = Field(
+        default=None, ge=1, description="Most results the tool accepts per call."
     )
     fields: dict[str, str] = Field(
         default_factory=dict,

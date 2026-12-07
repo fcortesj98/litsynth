@@ -9,6 +9,7 @@ import asyncio
 import logging
 import os
 import random
+import re
 from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from datetime import timedelta
@@ -19,6 +20,7 @@ from typing import Self
 import httpx
 from dotenv import dotenv_values
 from langchain_mcp_adapters.client import MultiServerMCPClient
+from langchain_mcp_adapters.sessions import Connection
 from mcp import ClientSession
 from mcp.shared.exceptions import McpError
 from mcp.types import TextContent
@@ -26,7 +28,7 @@ from mcp.types import TextContent
 from litsynth.core.errors import SourceError
 from litsynth.core.models import Paper
 from litsynth.sources.base import Source, SourceQuery
-from litsynth.sources.config import ServerConfig, SourceConfig, SourcesConfig
+from litsynth.sources.config import ServerConfig, SourceConfig, SourcesConfig, expand
 from litsynth.sources.http import MAX_BACKOFF_SECONDS, RateLimiter, Sleep
 from litsynth.sources.parsing import ToolResultError, extract_records, parse_records
 from litsynth.sources.safety import is_denied
@@ -37,6 +39,9 @@ logger = logging.getLogger(__name__)
 #: Variables passed to every server when set: proxies, and uv settings so ``uvx`` finds packages.
 PASSTHROUGH = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy")
 PASSTHROUGH_PREFIXES = ("UV_",)
+
+#: Tool errors worth retrying: upstream rate limits and timeouts, as servers report them.
+TRANSIENT_ERROR = re.compile(r"429|rate.?limit|too many requests|timed? ?out", re.IGNORECASE)
 
 SessionOpener = Callable[[str], AbstractAsyncContextManager[ClientSession]]
 
@@ -65,7 +70,7 @@ def server_env(server: ServerConfig, environ: Mapping[str, str]) -> dict[str, st
 
 def _error_text(content: list[object]) -> str:
     text = " ".join(c.text for c in content if isinstance(c, TextContent))
-    return " ".join(text.split())[:300] or "the tool reported an error"
+    return " ".join(text.split()) or "the tool reported an error"
 
 
 class McpSource:
@@ -91,6 +96,8 @@ class McpSource:
     async def search(self, query: SourceQuery) -> list[Paper]:
         if is_denied(self.config.tool):  # pragma: no cover - the config already refuses it
             raise SourceError(self.name, f"tool {self.config.tool!r} is denied")
+        if self.config.max_limit is not None and query.limit > self.config.max_limit:
+            query = query.model_copy(update={"limit": self.config.max_limit})
         arguments = render(self.config.arguments, query)
         timeout = timedelta(seconds=self.config.timeout_seconds)
         attempts = self.config.max_retries + 1
@@ -103,25 +110,29 @@ class McpSource:
             except McpError as error:
                 if error.error.code != httpx.codes.REQUEST_TIMEOUT:
                     raise SourceError(self.name, f"MCP error: {error.error.message}") from error
-                if attempt + 1 == attempts:
-                    raise SourceError(
-                        self.name, f"timed out, after {attempts} attempt(s)"
-                    ) from error
-                await self._sleep(min(2.0**attempt * (0.5 + self._jitter()), MAX_BACKOFF_SECONDS))
-                continue
-            if result.isError:
-                raise SourceError(self.name, _error_text(list(result.content)))
-            try:
-                records = extract_records(result)
-            except ToolResultError as error:
-                raise SourceError(self.name, str(error)) from error
-            return parse_records(
-                records[: query.limit],
-                source=self.name,
-                id_type=self.config.id_type,
-                fields=self.config.fields,
-            )
-        raise AssertionError("unreachable")  # pragma: no cover
+                problem = "timed out"
+            else:
+                if not result.isError:
+                    break
+                text = _error_text(list(result.content))
+                problem = text[:300]
+                if not TRANSIENT_ERROR.search(text):
+                    raise SourceError(self.name, problem)
+            if attempt + 1 == attempts:
+                raise SourceError(self.name, f"{problem}, after {attempts} attempt(s)")
+            await self._sleep(min(2.0**attempt * (0.5 + self._jitter()), MAX_BACKOFF_SECONDS))
+        else:  # pragma: no cover - every path through the loop breaks, raises or continues
+            raise AssertionError("unreachable")
+        try:
+            records = extract_records(result, self.config.results_path)
+        except ToolResultError as error:
+            raise SourceError(self.name, str(error)) from error
+        return parse_records(
+            records[: query.limit],
+            source=self.name,
+            id_type=self.config.id_type,
+            fields=self.config.fields,
+        )
 
 
 class UnavailableSource:
@@ -151,27 +162,40 @@ class McpSourcePool:
     ) -> None:
         self.config = config
         self.environ = load_environment() if environ is None else dict(environ)
-        self._open_session = open_session or self._stdio_opener()
+        self._open_session = open_session or self._default_opener()
         self._stack = AsyncExitStack()
         self.sources: dict[str, Source] = {}
+        #: Sources left out because their server needs variables that are not set.
+        self.skipped: dict[str, str] = {}
         self._sessions: dict[str, ClientSession] = {}
 
-    def _stdio_opener(self) -> SessionOpener:
+    def _connection(self, server: ServerConfig) -> Connection:
+        if server.transport == "streamable_http":
+            headers = {key: expand(value, self.environ) for key, value in server.headers.items()}
+            url = server.url or ""  # ServerConfig requires it for HTTP
+            return {"transport": "streamable_http", "url": url, "headers": headers}
+        return {
+            "transport": "stdio",
+            "command": server.command or "",  # ServerConfig requires it for stdio
+            "args": list(server.args),
+            "env": server_env(server, self.environ),
+        }
+
+    def _default_opener(self) -> SessionOpener:
         client = MultiServerMCPClient(
-            {
-                name: {
-                    "transport": "stdio",
-                    "command": server.command,
-                    "args": list(server.args),
-                    "env": server_env(server, self.environ),
-                }
-                for name, server in self.config.servers.items()
-            }
+            {name: self._connection(server) for name, server in self.config.servers.items()}
         )
         return client.session
 
     async def __aenter__(self) -> Self:
-        enabled = self.config.enabled
+        enabled = {}
+        for name, source in self.config.enabled.items():
+            missing = self.config.servers[source.server].missing_env(self.environ)
+            if missing:
+                self.skipped[name] = f"needs {', '.join(missing)} in .env"
+                logger.info("source %r skipped: %s", name, self.skipped[name])
+            else:
+                enabled[name] = source
         tools: dict[str, set[str]] = {}
         failures: dict[str, str] = {}
         for server in sorted({source.server for source in enabled.values()}):
