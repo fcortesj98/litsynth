@@ -4,6 +4,10 @@
 # `env` maps a server's variable to the NAME of one of ours (.env or the environment); values
 # never go in this file. Tools that reach unauthorized copies of papers (Sci-Hub, LibGen, ...)
 # or scrape sites are refused by litsynth whatever is written here.
+#
+# Per-source limits (defaults): rate_per_second (1), max_retries (3), timeout_seconds per call
+# (30) and total_timeout_seconds per search, retries included (90). A source that fails or runs
+# out of time is dropped from that search with a note; the run continues with the others.
 
 servers:
   # https://github.com/openags/paper-search-mcp (MIT). Pinned to a commit: release 0.1.4 has a

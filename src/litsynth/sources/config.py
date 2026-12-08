@@ -34,6 +34,12 @@ class SourceSettings(_Model):
     )
     max_retries: int = Field(default=3, ge=0, le=10)
     timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    total_timeout_seconds: float = Field(
+        default=90.0,
+        gt=0,
+        le=600,
+        description="Longest one search may take, retries included; the source is then dropped.",
+    )
 
 
 _VARIABLE = re.compile(r"\$\{([^}]*)\}")

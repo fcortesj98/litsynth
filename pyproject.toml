@@ -30,6 +30,7 @@ litsynth = "litsynth.cli:app"
 
 # Built-in agents. Third-party packages register theirs the same way (ADR 0004).
 [project.entry-points."litsynth.agents"]
+basic_search = "litsynth.agents.basic_search:BasicSearch"
 stub_search = "litsynth.agents.stubs:StubSearch"
 stub_screen = "litsynth.agents.stubs:StubScreen"
 stub_retrieve = "litsynth.agents.stubs:StubRetrieve"

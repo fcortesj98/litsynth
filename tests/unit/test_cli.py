@@ -1,5 +1,7 @@
 """The command line, end to end with the stub agents (no network, no LLM)."""
 
+import re
+import shutil
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
@@ -14,6 +16,8 @@ from litsynth.core.errors import (
     LLMConfigError,
     PipelineConfigError,
     ScreeningCoverageError,
+    SearchError,
+    SourceConfigError,
 )
 from litsynth.core.models import ResearchBrief
 from litsynth.graph.runner import RunResult
@@ -21,18 +25,27 @@ from litsynth.graph.state import RunState, StopReason
 from litsynth.llm.usage import AgentUsage, UsageReport
 
 REPO_CONFIG = Path(__file__).parents[2] / "config"
+STUB_CONFIG = Path("config")
 runner = CliRunner()
 
 
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Run from an empty directory, so a developer's .env never leaks into the tests."""
+    """Run from an empty directory, so a developer's .env never leaks into the tests.
+
+    ``./config`` is the repository's configuration with the offline stub search, so no test
+    starts a real MCP server.
+    """
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("LITSYNTH_RUN_COST_CAP_USD", raising=False)
+    shutil.copytree(REPO_CONFIG, STUB_CONFIG)
+    pipeline = STUB_CONFIG / "pipeline.yaml"
+    text = pipeline.read_text(encoding="utf-8")
+    pipeline.write_text(re.sub(r"search: basic_search", "search: stub_search", text))
 
 
 def invoke(*args: str) -> Any:
-    return runner.invoke(app, [args[0], "--config-dir", str(REPO_CONFIG), *args[1:]])
+    return runner.invoke(app, [args[0], "--config-dir", str(STUB_CONFIG), *args[1:]])
 
 
 def test_run_writes_report_to_stdout() -> None:
@@ -97,6 +110,16 @@ def test_options_reach_the_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (kwargs["max_results"], kwargs["max_full_text"]) == (7, 0)
 
 
+def test_search_notes_are_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    state = RunState(
+        brief=ResearchBrief(question="q"), search_notes=("crossref: timed out after 90 s",)
+    )
+    capture_run(monkeypatch, lambda: RunResult(state, UsageReport(cap_usd=Decimal(1), agents={})))
+    result = invoke("run", "q")
+    assert result.exit_code == 0, result.output
+    assert "Search: crossref: timed out after 90 s" in result.stderr
+
+
 def test_budget_stop_writes_partial_report(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     stopped = RunState(
         brief=ResearchBrief(question="q"),
@@ -123,6 +146,8 @@ def test_budget_stop_writes_partial_report(monkeypatch: pytest.MonkeyPatch, tmp_
         (LLMConfigError("needs LLM_API_KEY"), 2),
         (LLMAuthenticationError("HTTP 401"), 4),
         (ScreeningCoverageError(["k"], [], []), 5),
+        (SourceConfigError("invalid sources config"), 2),
+        (SearchError("no source could be searched"), 6),
     ],
 )
 def test_errors_map_to_exit_codes(

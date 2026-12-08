@@ -30,9 +30,11 @@ from litsynth.core.errors import (
 from litsynth.core.models import Paper, PaperIds, ResearchBrief
 from litsynth.core.settings import Settings
 from litsynth.graph import NODE_ORDER, RunState, build_agents, build_graph, run_pipeline
+from litsynth.graph.runner import mcp_sources
 from litsynth.llm.config import ModelSpec
 from litsynth.llm.factory import ModelPricing, ResolvedModel
 from litsynth.llm.usage import UsageTracker
+from litsynth.sources import McpSourcePool
 from litsynth.testing.fakes import fake_chat_model, token_usage
 
 REPO_CONFIG = Path(__file__).parents[3] / "config"
@@ -52,6 +54,7 @@ def registry_with(*extra: type[Any]) -> AgentRegistry:
 
 def config_dir(tmp_path: Path, screening: dict[str, Any] | None = None, **stages: str) -> Path:
     """A config directory using the stubs, with some stages or screening settings replaced."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
     for name in ("models.yaml", "agents.yaml"):
         shutil.copy(REPO_CONFIG / name, tmp_path / name)
     lines = ["stages:"] + [f"  {k}: {v}" for k, v in (STUB_STAGES | stages).items()]
@@ -141,8 +144,8 @@ class UnauthorizedScreen(StubScreen):
 # --- end to end with the stubs --------------------------------------------------------------
 
 
-async def test_stub_run_reaches_every_status() -> None:
-    result = await run_pipeline(BRIEF, settings=SETTINGS, config_dir=REPO_CONFIG)
+async def test_stub_run_reaches_every_status(tmp_path: Path) -> None:
+    result = await run_pipeline(BRIEF, settings=SETTINGS, config_dir=config_dir(tmp_path))
     state = result.state
     assert len(state.candidates) == 5
     assert len(state.papers) == 4  # preprint merged into its published version
@@ -169,8 +172,11 @@ async def test_stub_run_reaches_every_status() -> None:
     assert result.usage.total.calls == 0
 
 
-async def test_default_registry_and_max_results(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.chdir(REPO_CONFIG.parent)
+async def test_default_registry_and_max_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_dir(tmp_path / "config")
+    monkeypatch.chdir(tmp_path)
     result = await run_pipeline(BRIEF, settings=SETTINGS, max_results=1)
     assert len(result.state.candidates) == 1
 
@@ -291,6 +297,22 @@ async def test_budget_stop_keeps_partial_results(
     assert result.state.report is None
     assert result.usage.agents["llm_screen"].calls == 1
     assert result.usage.total.cost_usd == Decimal("0.002")
+
+
+def test_agents_receive_the_mcp_sources_of_the_config_dir() -> None:
+    sources = mcp_sources(REPO_CONFIG / "sources.yaml")
+    agents = build_agents(
+        PipelineConfig(stages=STUB_STAGES),
+        registry_with(),
+        SETTINGS,
+        UsageTracker(cap_usd=Decimal(1)),
+        REPO_CONFIG / "models.yaml",
+        sources,
+    )
+    assert all(agent.deps.sources is sources for agent in agents.values())  # type: ignore[attr-defined]
+    pool = sources()  # reads sources.yaml; starts no server until entered
+    assert isinstance(pool, McpSourcePool)
+    assert "openalex" in pool.config.sources
 
 
 async def test_a_stop_in_the_first_node_ends_the_run() -> None:

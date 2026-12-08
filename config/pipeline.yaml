@@ -2,9 +2,10 @@
 #
 # Every stage needs an agent that takes the stage's input model and returns its output model
 # (see docs/adr/0007-pipeline-stages.md). The stub_* agents are deterministic placeholders
-# with no LLM; later phases replace them one line at a time.
+# with no LLM; later phases replace them one line at a time. ``stub_search`` still works
+# offline: set ``search: stub_search``.
 stages:
-  search: stub_search
+  search: basic_search        # real sources from config/sources.yaml
   screen: stub_screen
   retrieve: stub_retrieve
   extract: stub_extract

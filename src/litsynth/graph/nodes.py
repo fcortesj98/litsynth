@@ -84,7 +84,7 @@ class PipelineNodes:
         data = SearchInput(brief=state.brief, max_results=state.max_results)
         output = await self.agents["search"](data)
         assert isinstance(output, SearchOutput)  # noqa: S101 - guaranteed by BaseAgent/check_pipeline
-        return {"candidates": output.papers}
+        return {"candidates": output.papers, "search_notes": output.notes}
 
     async def _dedupe(self, state: RunState, update: Update) -> Update:
         return {"papers": tuple(deduplicate(state.candidates))}

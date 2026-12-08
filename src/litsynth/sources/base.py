@@ -5,6 +5,8 @@ server declared in ``config/sources.yaml``. Both return `Paper` records. See
 ``docs/adr/0009-source-layer.md``.
 """
 
+from collections.abc import Callable, Mapping
+from contextlib import AbstractAsyncContextManager
 from datetime import date
 from typing import Protocol, runtime_checkable
 
@@ -32,3 +34,25 @@ class Source(Protocol):
     name: str
 
     async def search(self, query: SourceQuery) -> list[Paper]: ...
+
+
+class SourcePool(Protocol):
+    """The sources of one search, open for the duration of an ``async with`` block."""
+
+    @property
+    def sources(self) -> Mapping[str, Source]:
+        """The enabled sources, in configuration order."""
+        ...
+
+    @property
+    def skipped(self) -> Mapping[str, str]:
+        """Sources left out, with the reason (e.g. a missing API key)."""
+        ...
+
+    def total_timeout(self, name: str) -> float:
+        """Longest one search of source ``name`` may take, retries included."""
+        ...
+
+
+#: Opens a fresh `SourcePool`; injected into search agents through `AgentDeps`.
+SourcePoolFactory = Callable[[], AbstractAsyncContextManager[SourcePool]]

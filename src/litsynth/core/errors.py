@@ -131,3 +131,7 @@ class SourceError(LitsynthError):
 
 class SourceConfigError(LitsynthError):
     """``config/sources.yaml`` is invalid."""
+
+
+class SearchError(LitsynthError):
+    """No source could be searched: every enabled source failed or was skipped."""

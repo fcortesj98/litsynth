@@ -22,7 +22,7 @@ from litsynth.sources import (
     SourcesConfig,
     UnavailableSource,
 )
-from litsynth.sources.mcp import load_environment, server_env
+from litsynth.sources.mcp import TRANSIENT_ERROR, _error_summary, load_environment, server_env
 
 calls: list[tuple[str, dict[str, Any]]] = []
 
@@ -322,3 +322,43 @@ def test_default_opener_uses_stdio_with_the_server_env() -> None:
     assert connection["command"] == "uvx"
     assert connection["env"] == {"HTTPS_PROXY": "http://proxy.example:8080"}
     assert McpSourcePool(cfg).environ is not None
+
+
+def test_total_timeout_per_source() -> None:
+    pool = McpSourcePool(
+        config(a={"tool": "search_fake"}, b={"tool": "search_fake", "total_timeout_seconds": 20}),
+        environ={},
+    )
+    assert (pool.total_timeout("a"), pool.total_timeout("b")) == (90.0, 20.0)
+
+
+@pytest.mark.parametrize(
+    ("text", "transient"),
+    [
+        ("Upstream request failed (HTTP 503)", True),
+        ("HTTP 429", True),
+        ("502 Bad Gateway", True),
+        ("Service Unavailable", True),
+        ("request timed out", True),
+        ("HTTP 400: bad query", False),
+        ("found 4290 records", False),
+    ],
+)
+def test_transient_errors(text: str, transient: bool) -> None:
+    assert bool(TRANSIENT_ERROR.search(text)) is transient
+
+
+@pytest.mark.parametrize(
+    ("text", "summary"),
+    [
+        (
+            '{"articles": [], "source_counts": [{"source": "europe_pmc", "returned": 0,'
+            ' "error": "Upstream request failed (HTTP 503)"}], "warnings": ["europe_pmc failed"]}',
+            "Upstream request failed (HTTP 503); europe_pmc failed",
+        ),
+        ('{"articles": [], "count": 0}', '{"articles": [], "count": 0}'),
+        ("plain text error", "plain text error"),
+    ],
+)
+def test_error_summary(text: str, summary: str) -> None:
+    assert _error_summary(text) == summary
