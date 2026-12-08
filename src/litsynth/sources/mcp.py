@@ -6,6 +6,7 @@ only fails its own sources. Denied tools (`litsynth.sources.safety`) are never c
 """
 
 import asyncio
+import json
 import logging
 import os
 import random
@@ -41,7 +42,12 @@ PASSTHROUGH = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_pro
 PASSTHROUGH_PREFIXES = ("UV_",)
 
 #: Tool errors worth retrying: upstream rate limits and timeouts, as servers report them.
-TRANSIENT_ERROR = re.compile(r"429|rate.?limit|too many requests|timed? ?out", re.IGNORECASE)
+TRANSIENT_ERROR = re.compile(
+    r"\b(?:429|502|503|504)\b|rate.?limit|too many requests|service unavailable|timed? ?out",
+    re.IGNORECASE,
+)
+#: Keys whose string values explain an error in a JSON error body.
+_ERROR_KEYS = re.compile(r"error|message|detail|warning|reason", re.IGNORECASE)
 
 SessionOpener = Callable[[str], AbstractAsyncContextManager[ClientSession]]
 
@@ -71,6 +77,28 @@ def server_env(server: ServerConfig, environ: Mapping[str, str]) -> dict[str, st
 def _error_text(content: list[object]) -> str:
     text = " ".join(c.text for c in content if isinstance(c, TextContent))
     return " ".join(text.split()) or "the tool reported an error"
+
+
+def _error_summary(text: str) -> str:
+    """The messages of a JSON error body (e.g. ``{"warnings": ["HTTP 503"]}``), else ``text``."""
+    try:
+        body = json.loads(text)
+    except ValueError:
+        return text
+    messages: list[str] = []
+
+    def walk(value: object, explains: bool) -> None:
+        if isinstance(value, dict):
+            for key, item in value.items():
+                walk(item, explains or bool(_ERROR_KEYS.search(str(key))))
+        elif isinstance(value, list):
+            for item in value:
+                walk(item, explains)
+        elif explains and isinstance(value, str) and value and value not in messages:
+            messages.append(value)
+
+    walk(body, False)
+    return "; ".join(messages) or text
 
 
 class McpSource:
@@ -115,7 +143,7 @@ class McpSource:
                 if not result.isError:
                     break
                 text = _error_text(list(result.content))
-                problem = text[:300]
+                problem = _error_summary(text)[:300]
                 if not TRANSIENT_ERROR.search(text):
                     raise SourceError(self.name, problem)
             if attempt + 1 == attempts:
@@ -186,6 +214,10 @@ class McpSourcePool:
             {name: self._connection(server) for name, server in self.config.servers.items()}
         )
         return client.session
+
+    def total_timeout(self, name: str) -> float:
+        """Longest one search of source ``name`` may take, retries included."""
+        return self.config.sources[name].total_timeout_seconds
 
     async def __aenter__(self) -> Self:
         enabled = {}

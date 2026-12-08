@@ -4,7 +4,8 @@ The report goes to stdout (or ``--out``); progress, the screening summary and th
 go to stderr, so ``litsynth run "..." > report.md`` works.
 
 Exit codes: 0 completed, 2 configuration error, 3 stopped by the cost cap (partial report
-written), 4 LLM authentication error, 5 screening coverage error.
+written), 4 LLM authentication error, 5 screening coverage error, 6 no source could be
+searched.
 """
 
 import asyncio
@@ -30,6 +31,8 @@ from litsynth.core.errors import (
     LLMAuthenticationError,
     LLMConfigError,
     ScreeningCoverageError,
+    SearchError,
+    SourceConfigError,
 )
 from litsynth.core.models import ResearchBrief
 from litsynth.core.settings import Settings, load_settings
@@ -54,6 +57,7 @@ class Exit(IntEnum):
     BUDGET = 3
     AUTH = 4
     COVERAGE = 5
+    SEARCH = 6
 
 
 def _fail(message: str, code: Exit) -> typer.Exit:
@@ -127,7 +131,7 @@ def run(
     exclude: Annotated[
         list[str] | None, typer.Option("--exclude", "-x", help="Exclusion criterion (repeatable).")
     ] = None,
-    max_results: Annotated[int, typer.Option(min=1, help="Most search results.")] = 50,
+    max_results: Annotated[int, typer.Option(min=1, help="Most results per source.")] = 50,
     max_full_text: Annotated[
         int | None,
         typer.Option(min=0, help="Most full texts to read (default: config/pipeline.yaml)."),
@@ -143,7 +147,10 @@ def run(
         ),
     ] = None,
     config_dir: Annotated[
-        Path, typer.Option(help="Directory with agents.yaml, models.yaml and pipeline.yaml.")
+        Path,
+        typer.Option(
+            help="Directory with agents.yaml, models.yaml, pipeline.yaml and sources.yaml."
+        ),
     ] = Path("config"),
 ) -> None:
     """Run the full pipeline for QUESTION and write a Markdown report."""
@@ -166,8 +173,10 @@ def run(
                 max_full_text=max_full_text,
             )
         )
-    except (AgentError, LLMConfigError) as error:
+    except (AgentError, LLMConfigError, SourceConfigError) as error:
         raise _fail(str(error), Exit.CONFIG) from None
+    except SearchError as error:
+        raise _fail(str(error), Exit.SEARCH) from None
     except LLMAuthenticationError as error:
         raise _fail(str(error), Exit.AUTH) from None
     except ScreeningCoverageError as error:
@@ -183,6 +192,8 @@ def run(
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(report, encoding="utf-8")
         err.print(f"Report written to {out}", highlight=False)
+    for note in result.state.search_notes:
+        err.print(f"[yellow]Search:[/] {note}", highlight=False)
     err.print(screening_table(result))
     err.print(usage_table(result.usage))
     if result.stopped is not None:

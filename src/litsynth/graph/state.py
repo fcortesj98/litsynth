@@ -23,6 +23,9 @@ class RunState(BaseModel):
     brief: ResearchBrief
     max_results: int = Field(default=50, ge=1)
     candidates: tuple[Paper, ...] = Field(default=(), description="Search results, as returned.")
+    search_notes: tuple[str, ...] = Field(
+        default=(), description="Sources that failed, were skipped or found nothing."
+    )
     papers: tuple[Paper, ...] = Field(default=(), description="Candidates after deduplication.")
     decisions: dict[str, ScreeningDecision] = Field(
         default_factory=dict, description="Screening decision per paper key."

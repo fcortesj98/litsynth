@@ -46,6 +46,13 @@ writing our own clients repeats their work and makes every new source a code cha
   written in the config.
 - **Failures.** A tool error, a timeout (retried with backoff up to `max_retries`) or a server
   that fails to start becomes a `SourceError` for the affected sources only.
+- **Failure handling in a search (4e).** The search agent runs every source in its own task
+  under `total_timeout_seconds` (default 90 s, retries included), so one slow source never holds
+  up a run for long. Any failure of one source, including a server that crashes mid-search, drops
+  only that source and adds a note to the run; the search fails only when no source could be
+  searched. A source that answers with no results counts as searched: some servers return an
+  empty list when they are rate-limited, which cannot be told apart from "no matches", and
+  retrying every empty answer would waste calls (and paid SerpApi searches).
 
 ## Consequences
 

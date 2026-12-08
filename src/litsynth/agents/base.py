@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from litsynth.core.errors import AgentDependencyError, AgentInputError, AgentOutputError
 from litsynth.core.settings import Settings
 from litsynth.llm.errors import translate_llm_errors
+from litsynth.sources.base import SourcePoolFactory
 
 
 class AgentDeps(BaseModel):
@@ -38,6 +39,7 @@ class AgentDeps(BaseModel):
     llm: BaseChatModel | None = None
     tools: tuple[BaseTool, ...] = ()
     callbacks: tuple[BaseCallbackHandler, ...] = ()
+    sources: SourcePoolFactory | None = None
 
 
 @runtime_checkable

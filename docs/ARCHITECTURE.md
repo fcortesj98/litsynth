@@ -158,6 +158,11 @@ See [ADR 0009](adr/0009-source-layer.md) and [ADR 0010](adr/0010-mcp-first-sourc
 - `litsynth.sources.http` (shared `httpx` client, rate limiter, retries honouring `Retry-After`)
   serves our own HTTP clients, such as the Phase 5 full-text resolver.
 - All publisher and API keys are optional; features degrade gracefully (e.g. "abstract only").
+- The `basic_search` agent (no LLM) receives a source pool factory through `AgentDeps.sources`,
+  builds one query from the brief, and searches every enabled source concurrently. Each source
+  has a total time limit per search (`total_timeout_seconds`, retries included); a source that
+  fails, times out or crashes is dropped with a note (`RunState.search_notes`, printed by the
+  CLI). The search fails (`SearchError`, exit code 6) only if no source could be searched.
 
 ## 8. Full-text resolution — *planned (Phase 5)*
 

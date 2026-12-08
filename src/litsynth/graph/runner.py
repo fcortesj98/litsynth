@@ -5,6 +5,7 @@ usage handler only for agents that need an LLM), runs the graph and returns the 
 with the run's usage report.
 """
 
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +20,9 @@ from litsynth.graph.state import RunState, StopReason
 from litsynth.llm.config import ModelsConfig
 from litsynth.llm.factory import build_chat_model
 from litsynth.llm.usage import UsageReport, UsageTracker
+from litsynth.sources.base import SourcePool, SourcePoolFactory
+from litsynth.sources.config import SourcesConfig
+from litsynth.sources.mcp import McpSourcePool
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,19 +35,29 @@ class RunResult:
         return self.state.stopped
 
 
+def mcp_sources(path: Path) -> SourcePoolFactory:
+    """Opens the MCP sources of ``path``; the file is read only when a search opens them."""
+
+    def open_pool() -> AbstractAsyncContextManager[SourcePool]:
+        return McpSourcePool(SourcesConfig.load(path))
+
+    return open_pool
+
+
 def build_agents(
     pipeline: PipelineConfig,
     registry: AgentRegistry,
     settings: Settings,
     tracker: UsageTracker,
     models_path: Path,
+    sources: SourcePoolFactory | None = None,
 ) -> dict[StageName, Agent]:
     """One agent per stage. Models are configured only for agents that need an LLM."""
     classes = check_pipeline(pipeline, registry)
     models: ModelsConfig | None = None
     agents: dict[StageName, Agent] = {}
     for stage, agent_cls in classes.items():
-        deps = AgentDeps(settings=settings)
+        deps = AgentDeps(settings=settings, sources=sources)
         if agent_cls.needs_llm:
             models = models or ModelsConfig.load(models_path)
             resolved = build_chat_model(models.spec_for(agent_cls.name), settings)
@@ -51,6 +65,7 @@ def build_agents(
                 settings=settings,
                 llm=resolved.chat_model,
                 callbacks=(tracker.handler(agent_cls.name, resolved.pricing),),
+                sources=sources,
             )
         agents[stage] = registry.build(agent_cls.name, deps)
     return agents
@@ -80,7 +95,14 @@ async def run_pipeline(
     if registry is None:
         registry = AgentRegistry.from_config(config_dir / "agents.yaml")
     tracker = UsageTracker(cap_usd=settings.run_cost_cap_usd)
-    agents = build_agents(pipeline, registry, settings, tracker, config_dir / "models.yaml")
+    agents = build_agents(
+        pipeline,
+        registry,
+        settings,
+        tracker,
+        config_dir / "models.yaml",
+        mcp_sources(config_dir / "sources.yaml"),
+    )
     graph = build_graph(agents, pipeline.screening)
     final = await graph.ainvoke(RunState(brief=brief, max_results=max_results))
     return RunResult(state=RunState.model_validate(final), usage=tracker.summary())

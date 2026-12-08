@@ -27,6 +27,9 @@ class SearchInput(_Model):
 
 class SearchOutput(_Model):
     papers: tuple[Paper, ...] = ()
+    notes: tuple[str, ...] = Field(
+        default=(), description="Sources that failed, were skipped or found nothing."
+    )
 
 
 class ScreenItem(_Model):
