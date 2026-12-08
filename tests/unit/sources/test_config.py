@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from litsynth.core.errors import SourceConfigError
 from litsynth.sources import SourceQuery, SourcesConfig
+from litsynth.sources.config import expand, variables
 
 CONFIG = Path(__file__).parents[3] / "config" / "sources.yaml"
 SERVER = {"command": "uvx", "args": ["some-server"]}
@@ -21,7 +22,20 @@ def load(tmp_path: Path, data: dict[str, Any]) -> SourcesConfig:
 
 def test_shipped_config_enables_the_open_sources() -> None:
     config = SourcesConfig.load(CONFIG)
-    assert set(config.enabled) == {"openalex", "crossref", "arxiv", "semantic_scholar", "hal"}
+    assert set(config.enabled) == {
+        "openalex",
+        "crossref",
+        "arxiv",
+        "semantic_scholar",
+        "hal",
+        "pubmed",
+        "europe_pmc",
+        "google_scholar",
+    }
+    serpapi = config.servers["serpapi"]
+    assert serpapi.missing_env({}) == ["SERPAPI_API_KEY"]
+    assert serpapi.missing_env({"SERPAPI_API_KEY": "k"}) == []
+    assert "${SERPAPI_API_KEY}" in serpapi.headers["Authorization"]
     assert config.sources["arxiv"].rate_per_second <= 1 / 3
     assert config.servers["paper_search"].env["PAPER_SEARCH_MCP_OPENALEX_EMAIL"] == (
         "LITSYNTH_CONTACT_EMAIL"
@@ -59,8 +73,20 @@ def test_empty_file_means_no_sources(tmp_path: Path) -> None:
         ({**SOURCE, "arguments": {"q": "{text"}}, {"s": SERVER}, "invalid argument template"),
         ({**SOURCE, "fields": {"colour": "c"}}, {"s": SERVER}, "unknown fields"),
         ({**SOURCE, "rate_per_second": 0}, {"s": SERVER}, "rate_per_second"),
-        (SOURCE, {"s": {**SERVER, "env": {"A": "not a name"}}}, "variable names"),
+        (SOURCE, {"s": {**SERVER, "env": {"A": "not a name"}}}, "variable name"),
         (SOURCE, {"s": {**SERVER, "extra": 1}}, "extra"),
+        (SOURCE, {"s": {"args": ["x"]}}, "stdio server needs"),
+        (SOURCE, {"s": {**SERVER, "url": "https://x.example"}}, "stdio server needs"),
+        (SOURCE, {"s": {"transport": "streamable_http"}}, "HTTP server needs"),
+        (SOURCE, {"s": {**SERVER, "transport": "streamable_http", "url": "https://x"}}, "HTTP"),
+        (SOURCE, {"s": {"transport": "streamable_http", "url": "http://x"}}, "https"),
+        (
+            SOURCE,
+            {"s": {"transport": "streamable_http", "url": "https://x", "headers": {"A": "${a b}"}}},
+            "variable name",
+        ),
+        (SOURCE, {"s": {**SERVER, "enabled_if_env": ["not-a-name"]}}, "variable name"),
+        ({**SOURCE, "max_limit": 0}, {"s": SERVER}, "max_limit"),
     ],
 )
 def test_invalid_config_raises(
@@ -68,6 +94,11 @@ def test_invalid_config_raises(
 ) -> None:
     with pytest.raises(SourceConfigError, match=message):
         load(tmp_path, {"servers": servers, "sources": {"a": source}})
+
+
+def test_variables_and_expand() -> None:
+    assert variables("Bearer ${KEY} ${OTHER}") == ["KEY", "OTHER"]
+    assert expand("Bearer ${KEY}/${MISSING}", {"KEY": "k"}) == "Bearer k/"
 
 
 def test_unreadable_files_raise(tmp_path: Path) -> None:

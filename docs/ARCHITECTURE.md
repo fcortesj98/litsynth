@@ -144,8 +144,10 @@ See [ADR 0009](adr/0009-source-layer.md) and [ADR 0010](adr/0010-mcp-first-sourc
 - Every source implements the `Source` protocol (`name`, `async search(SourceQuery) -> list[Paper]`)
   and raises `SourceError` when it cannot answer, so a run can continue with the other sources.
 - Sources are configuration: each entry in `config/sources.yaml` is one search tool of an MCP
-  server (paper-search-mcp for OpenAlex, Crossref, arXiv, Semantic Scholar and HAL), with
-  argument templates and an optional field mapping. Adding a source or a server is YAML only.
+  server, with argument templates and an optional field mapping. Adding a source or a server is
+  YAML only. Shipped: paper-search-mcp (OpenAlex, Crossref, arXiv, Semantic Scholar, HAL),
+  pubmed-search-mcp (PubMed, Europe PMC) and, when `SERPAPI_API_KEY` is set, Google Scholar
+  through SerpApi's hosted server (streamable HTTP).
 - `McpSourcePool` starts each needed server once through `MultiServerMCPClient`, checks the tools
   exist, and builds one `McpSource` per source; a server that fails only fails its own sources.
   One generic parser maps any server's records to `Paper`.

@@ -39,8 +39,20 @@ def fake_server() -> FastMCP:
         ][:max_results]
 
     @server.tool()
+    def search_wrapped(query: str, num: int = 10) -> dict:  # type: ignore[type-arg]
+        calls.append(("search_wrapped", {"query": query, "num": num}))
+        return {"meta": {"n": num}, "hits": {"items": [{"title": query}] * num}}
+
+    @server.tool()
     def search_broken(query: str) -> list[dict]:  # type: ignore[type-arg]
-        raise RuntimeError("upstream API returned HTTP 429")
+        raise RuntimeError("upstream API returned HTTP 400")
+
+    @server.tool()
+    def search_flaky(query: str) -> list[dict]:  # type: ignore[type-arg]
+        calls.append(("search_flaky", {"query": query}))
+        if len(calls) < 3:
+            raise RuntimeError("Semantic Scholar API request failed (rate_limited, HTTP 429)")
+        return [{"title": query}]
 
     @server.tool()
     def search_text(query: str) -> str:
@@ -112,6 +124,49 @@ async def test_pool_searches_and_parses() -> None:
     ]
 
 
+async def test_results_path_and_max_limit() -> None:
+    spec = {
+        "tool": "search_wrapped",
+        "arguments": {"query": "{text}", "num": "{limit}"},
+        "results_path": "hits.items",
+        "max_limit": 3,
+    }
+    async with McpSourcePool(config(w=spec), environ={}, open_session=opener()) as pool:
+        papers = await pool.sources["w"].search(SourceQuery(text="rag", limit=50))
+    assert len(papers) == 3
+    assert calls == [("search_wrapped", {"query": "rag", "num": 3})]
+
+
+async def test_sources_needing_unset_variables_are_skipped() -> None:
+    cfg = SourcesConfig.model_validate(
+        {
+            "servers": {
+                "fake": {"command": "x"},
+                "paid": {
+                    "transport": "streamable_http",
+                    "url": "https://paid.example/mcp",
+                    "headers": {"Authorization": "Bearer ${PAID_KEY}"},
+                    "enabled_if_env": ["PAID_KEY"],
+                },
+            },
+            "sources": {
+                "free": {"server": "fake", "tool": "search_fake", "arguments": {"query": "{text}"}},
+                "paid": {"server": "paid", "tool": "search", "arguments": {"q": "{text}"}},
+            },
+        }
+    )
+    async with McpSourcePool(cfg, environ={}, open_session=opener()) as pool:
+        assert list(pool.sources) == ["free"]
+        assert pool.skipped == {"paid": "needs PAID_KEY in .env"}
+    with_key = McpSourcePool(cfg, environ={"PAID_KEY": "k3y"})
+    connection = with_key._open_session.__self__.connections["paid"]  # type: ignore[attr-defined]
+    assert connection == {
+        "transport": "streamable_http",
+        "url": "https://paid.example/mcp",
+        "headers": {"Authorization": "Bearer k3y"},
+    }
+
+
 async def test_concurrent_searches_share_one_session() -> None:
     spec = {"tool": "search_fake", "rate_per_second": 50}
     async with McpSourcePool(config(a=spec, b=spec), environ={}, open_session=opener()) as pool:
@@ -124,7 +179,7 @@ async def test_concurrent_searches_share_one_session() -> None:
 @pytest.mark.parametrize(
     ("tool", "message"),
     [
-        ("search_broken", "HTTP 429"),
+        ("search_broken", "HTTP 400"),
         ("search_text", "no list of records"),
         ("search_missing", "has no tool 'search_missing'"),
     ],
@@ -182,6 +237,28 @@ async def test_timeouts_are_retried_then_reported() -> None:
         with pytest.raises(SourceError, match=r"timed out, after 2 attempt\(s\)"):
             await source.search(SourceQuery(text="rag"))
     assert sleeps == [1.0]
+
+
+async def test_rate_limit_errors_are_retried() -> None:
+    sleeps: list[float] = []
+
+    async def record_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    async with create_connected_server_and_client_session(fake_server()) as session:
+        spec = SourceConfig.model_validate(
+            {"server": "fake", "tool": "search_flaky", "arguments": {"query": "{text}"}}
+        )
+        limiter = RateLimiter(50, sleep=_no_sleep)
+        flaky = McpSource(
+            "s", spec, session, limiter=limiter, sleep=record_sleep, jitter=lambda: 0.5
+        )
+        assert [p.title for p in await flaky.search(SourceQuery(text="rag"))] == ["rag"]
+        assert sleeps == [1.0, 2.0]
+        calls.clear()
+        once = spec.model_copy(update={"max_retries": 0})
+        with pytest.raises(SourceError, match=r"HTTP 429\), after 1 attempt"):
+            await McpSource("s", once, session, limiter=limiter).search(SourceQuery(text="x"))
 
 
 async def test_invalid_arguments_are_source_errors() -> None:

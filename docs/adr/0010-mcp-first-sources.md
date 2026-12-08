@@ -23,9 +23,21 @@ writing our own clients repeats their work and makes every new source a code cha
 - **First server:** [paper-search-mcp](https://github.com/openags/paper-search-mcp) (MIT), run
   with `uvx`, pinned to a commit (release 0.1.4 has a broken HAL tool) and to `mcp<2` (it is
   written for the MCP SDK 1.x). It stays outside our process and our lockfile.
+- **More servers, same mechanism.** A server is either a subprocess (`stdio`) or a remote
+  endpoint (`streamable_http`, with headers that may use `${VAR}` from `.env`). A server with
+  `enabled_if_env` is skipped quietly until those variables are set. A source can name where its
+  record list sits (`results_path`) and the most results its tool accepts (`max_limit`).
+  Shipped:
+  - [pubmed-search-mcp](https://github.com/u9401066/pubmed-search-mcp) (Apache-2.0, `uvx`,
+    pinned) for PubMed and Europe PMC, through its `unified_search` tool with JSON output. They
+    are biomedical, so they add little to engineering questions; disable them in YAML if so.
+  - Google Scholar through SerpApi's official hosted MCP server, used only when
+    `SERPAPI_API_KEY` is set. The key goes in an `Authorization` header, never in the URL.
+    SerpApi bills per successful search (the free plan has a monthly allowance), and one run
+    makes one Scholar search.
 - **Safety.** A built-in deny-list refuses tools that reach unauthorized copies of papers
   (Sci-Hub, LibGen, Anna's Archive, Z-Library, and `download_with_fallback`, which has a
-  Sci-Hub option) or scrape sites whose terms forbid it (`search_google_scholar`). It is applied
+  Sci-Hub option) or scrape sites whose terms forbid it (`search_google_scholar`; Google Scholar is reached only through SerpApi's licensed API). It is applied
   when the config loads and cannot be turned off there. Only tools named in the config are
   ever called.
 - **Environment.** Servers get MCP's minimal default environment plus the proxy variables, the

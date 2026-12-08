@@ -10,3 +10,7 @@ When recording a new one:
 - Use a generic query and no API key or contact email, so the request holds nothing personal.
 - Keep only the records and fields the test needs.
 - Check that the file holds no key, email, token or internal host before committing.
+
+`serpapi/documented_google_scholar.json` is not a recording: it is built from SerpApi's
+documented Google Scholar response shape with made-up records on `example.org`, because
+recording needs a paid API key.

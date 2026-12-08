@@ -63,6 +63,14 @@ _SPACES = re.compile(r"\s+")
 _YEAR = re.compile(r"(?<!\d)(1[5-9]\d\d|20\d\d)(?!\d)")
 
 
+#: Placeholder strings some servers send instead of leaving a field out.
+_NULL_TEXT = frozenset({"unknown", "n/a", "na", "none", "null"})
+
+
+def _is_null_text(value: Any) -> bool:
+    return isinstance(value, str) and value.strip().lower() in _NULL_TEXT
+
+
 class ToolResultError(ValueError):
     """A tool result holds no list of records."""
 
@@ -81,8 +89,11 @@ def _decode(value: Any) -> Any:
         return value
 
 
-def extract_records(result: CallToolResult) -> list[Any]:
-    """The records in a tool result. Raises `ToolResultError` if there is no list."""
+def extract_records(result: CallToolResult, results_path: str | None = None) -> list[Any]:
+    """The records in a tool result. Raises `ToolResultError` if there is no list.
+
+    ``results_path`` (dotted) names the list when it is not under a usual key.
+    """
     data: Any = result.structuredContent
     if isinstance(data, Mapping) and set(data) == {"result"}:
         data = data["result"]
@@ -95,6 +106,11 @@ def extract_records(result: CallToolResult) -> list[Any]:
         elif not texts:
             data = []
     data = _decode(data)
+    if results_path is not None:
+        found = lookup(data, results_path) if isinstance(data, Mapping) else None
+        if isinstance(found, list):
+            return found
+        raise ToolResultError(f"tool result has no list at {results_path!r}")
     if isinstance(data, Mapping):
         for key in _RECORD_LISTS:
             if isinstance(data.get(key), list):
@@ -113,7 +129,7 @@ def lookup(record: Mapping[str, Any], paths: str) -> Any:
         for part in path.split("."):
             value = _decode(value)
             value = value.get(part) if isinstance(value, Mapping) else None
-        if value not in (None, "", [], {}):
+        if value not in (None, "", [], {}) and not _is_null_text(value):
             return _decode(value)
     return None
 

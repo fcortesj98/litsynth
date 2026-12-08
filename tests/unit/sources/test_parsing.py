@@ -95,6 +95,63 @@ def test_recorded_field_mapping(fixture_text: Callable[..., str]) -> None:
     assert hal[0].key.startswith("title:")
 
 
+def test_recorded_pubmed_search(fixture_text: Callable[..., str]) -> None:
+    fields = {
+        "id": "pmid",
+        "abstract": "abstract_snippet",
+        "authors": "first_author",
+        "publication_type": "article_type",
+    }
+
+    def load(name: str) -> list[Any]:
+        data = json.loads(fixture_text("sources", "pubmed_search", f"unified_search_{name}.json"))
+        return extract_records(CallToolResult.model_validate(data))
+
+    pubmed = parse_records(load("pubmed"), source="pubmed", id_type="pmid", fields=fields)
+    assert [p.publication_type for p in pubmed] == ["review", "journal_article", "case_report"]
+    assert pubmed[0].ids.pmid == "40846793"
+    assert pubmed[0].venue == "Nature reviews. Gastroenterology & hepatology"
+    assert pubmed[0].is_open_access is False
+    assert pubmed[0].abstract is not None
+    europe = parse_records(load("europe_pmc"), source="europe_pmc", id_type="pmid", fields=fields)
+    assert [p.publication_type for p in europe] == [None, None, None]  # "unknown" is dropped
+    assert europe[0].is_open_access is True
+
+
+def test_documented_google_scholar(fixture_text: Callable[..., str]) -> None:
+    data = json.loads(fixture_text("sources", "serpapi", "documented_google_scholar.json"))
+    result = CallToolResult.model_validate(data)
+    fields = {
+        "abstract": "snippet",
+        "authors": "publication_info.authors",
+        "year": "publication_info.summary",
+        "citation_count": "inline_links.cited_by.total",
+    }
+    records = extract_records(result, "organic_results")
+    papers = parse_records(records, source="google_scholar", fields=fields)
+    first, second = papers
+    assert first.year == 2024
+    assert [a.name for a in first.authors] == ["A Author", "B Author"]
+    assert first.citation_count == 12
+    assert first.url == "https://example.org/papers/rag-maintenance"
+    assert first.key.startswith("title:")
+    assert (second.year, second.authors, second.citation_count) == (2023, (), None)
+    text_only = result.model_copy(update={"structuredContent": None})
+    assert extract_records(text_only, "organic_results") == records
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        CallToolResult(content=[], structuredContent={"result": '{"organic_results": 3}'}),
+        CallToolResult(content=[], structuredContent={"result": "[1, 2]"}),
+    ],
+)
+def test_results_path_without_a_list(result: CallToolResult) -> None:
+    with pytest.raises(ToolResultError, match="organic_results"):
+        extract_records(result, "organic_results")
+
+
 def test_extract_records_shapes() -> None:
     record = {"title": "T"}
     assert extract_records(CallToolResult(content=[], structuredContent={"papers": [record]})) == [
@@ -131,6 +188,7 @@ def test_lookup_paths_and_literals() -> None:
     assert lookup(record, "j.x") == [2]
     assert lookup(record, "missing|a|b.c.d") is None
     assert lookup({"s": "[unclosed"}, "s") == "[unclosed"
+    assert lookup({"a": "Unknown", "b": "N/A", "c": "x"}, "a|b|c") == "x"
 
 
 def test_parse_record_variants() -> None:

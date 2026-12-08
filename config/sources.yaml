@@ -21,6 +21,24 @@ servers:
       PAPER_SEARCH_MCP_OPENALEX_API_KEY: OPENALEX_API_KEY
       PAPER_SEARCH_MCP_SEMANTIC_SCHOLAR_API_KEY: SEMANTIC_SCHOLAR_API_KEY
 
+  # https://github.com/u9401066/pubmed-search-mcp (Apache-2.0). PubMed and Europe PMC are
+  # biomedical: disable them below for questions far from medicine and life sciences.
+  # First start downloads the NLM MeSH vocabulary (about 65 MB) in the background.
+  pubmed_search:
+    command: uvx
+    args: [--from, pubmed-search-mcp==0.12.0, pubmed-search-mcp]
+    env:
+      NCBI_EMAIL: LITSYNTH_CONTACT_EMAIL     # NCBI asks for a contact email
+
+  # Google Scholar through SerpApi's official hosted MCP server (paid per search; the free plan
+  # has a monthly allowance). Used only when SERPAPI_API_KEY is set; the key goes in a header.
+  serpapi:
+    transport: streamable_http
+    url: https://mcp.serpapi.com/mcp
+    headers:
+      Authorization: Bearer ${SERPAPI_API_KEY}
+    enabled_if_env: [SERPAPI_API_KEY]
+
 # Placeholders in arguments: {text}, {limit}, {since}, {since_year}. An argument that uses a
 # date placeholder is left out when the run has no --since.
 sources:
@@ -53,3 +71,45 @@ sources:
     tool: search_hal
     arguments: {query: "{text}", max_results: "{limit}"}
     rate_per_second: 2
+  pubmed:
+    server: pubmed_search
+    tool: unified_search
+    arguments:
+      query: "{text}"
+      sources: pubmed
+      limit: "{limit}"
+      output_format: json
+      filters: "year:{since_year}-"
+      options: no_relax       # exact query only, no automatic broadening
+    max_limit: 100
+    id_type: pmid
+    fields: {id: pmid, abstract: abstract_snippet, authors: first_author, publication_type: article_type}
+    rate_per_second: 3        # NCBI allows 3 requests per second without an API key
+  europe_pmc:
+    server: pubmed_search
+    tool: unified_search
+    arguments:
+      query: "{text}"
+      sources: europe_pmc
+      limit: "{limit}"
+      output_format: json
+      filters: "year:{since_year}-"
+      options: no_relax
+    max_limit: 100
+    id_type: pmid
+    fields: {id: pmid, abstract: abstract_snippet, authors: first_author, publication_type: article_type}
+    rate_per_second: 3
+  google_scholar:
+    server: serpapi
+    tool: search
+    arguments:
+      params: {engine: google_scholar, q: "{text}", num: "{limit}", as_ylo: "{since_year}"}
+      mode: compact
+    max_limit: 20             # SerpApi returns at most 20 Scholar results per search
+    results_path: organic_results
+    fields:
+      abstract: snippet
+      authors: publication_info.authors
+      year: publication_info.summary
+      citation_count: inline_links.cited_by.total
+    rate_per_second: 1
