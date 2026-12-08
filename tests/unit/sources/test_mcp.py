@@ -22,7 +22,8 @@ from litsynth.sources import (
     SourcesConfig,
     UnavailableSource,
 )
-from litsynth.sources.mcp import TRANSIENT_ERROR, _error_summary, load_environment, server_env
+from litsynth.sources.calls import TRANSIENT_ERROR, error_summary
+from litsynth.sources.mcp import load_environment, server_env
 
 calls: list[tuple[str, dict[str, Any]]] = []
 
@@ -361,4 +362,4 @@ def test_transient_errors(text: str, transient: bool) -> None:
     ],
 )
 def test_error_summary(text: str, summary: str) -> None:
-    assert _error_summary(text) == summary
+    assert error_summary(text) == summary

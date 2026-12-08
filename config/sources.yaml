@@ -32,7 +32,9 @@ servers:
     command: uvx
     args: [--from, pubmed-search-mcp==0.12.0, pubmed-search-mcp]
     env:
-      NCBI_EMAIL: LITSYNTH_CONTACT_EMAIL     # NCBI asks for a contact email
+      NCBI_EMAIL: LITSYNTH_CONTACT_EMAIL     # NCBI and Unpaywall ask for a contact email
+    fixed_env:
+      PUBMED_FULLTEXT_INLINE_MAX_CHARS: "200000"   # whole articles, not a 20,000-character preview
 
   # Google Scholar through SerpApi's official hosted MCP server (paid per search; the free plan
   # has a monthly allowance). Used only when SERPAPI_API_KEY is set; the key goes in a header.
@@ -116,4 +118,52 @@ sources:
       authors: publication_info.authors
       year: publication_info.summary
       citation_count: inline_links.cited_by.total
+    rate_per_second: 1
+
+# Full-text routes, tried in this order for each shortlisted paper until one returns the text
+# (docs/adr/0011-fulltext-routes.md). A route is tried only if the paper has every identifier in
+# `needs`; an answer shorter than `min_chars` (default 2000) is a message, not full text.
+# Downloaded PDFs go to {save_path}, under LITSYNTH_DATA_DIR. Only open-access or licensed routes.
+fulltext:
+  pmc_by_pmcid:              # PubMed Central / Europe PMC JATS
+    server: pubmed_search
+    tool: get_fulltext
+    needs: [pmcid]
+    arguments: &get_fulltext
+      source: {kind: pmcid, value: "{pmcid}"}
+      output_format: json
+      include_figures: false
+      allow_browser_session: false
+      extended_sources: false
+    text_path: content
+    rate_per_second: 3
+  pmc_by_pmid:
+    server: pubmed_search
+    tool: get_fulltext
+    needs: [pmid]
+    arguments:
+      <<: *get_fulltext
+      source: {kind: pmid, value: "{pmid}"}
+    text_path: content
+    rate_per_second: 3
+  arxiv:                     # the arXiv PDF, text extracted by the server
+    server: paper_search
+    tool: read_arxiv_paper
+    needs: [arxiv]
+    arguments: {paper_id: "{arxiv}", save_path: "{save_path}"}
+    rate_per_second: 0.33
+  open_access_by_doi:        # Unpaywall and CORE (needs LITSYNTH_CONTACT_EMAIL for Unpaywall)
+    server: pubmed_search
+    tool: get_fulltext
+    needs: [doi]
+    arguments:
+      <<: *get_fulltext
+      source: {kind: doi, value: "{doi}"}
+    text_path: content
+    rate_per_second: 3
+  semantic_scholar_oa:       # Semantic Scholar's open-access PDF link
+    server: paper_search
+    tool: read_semantic_paper
+    needs: [doi]
+    arguments: {paper_id: "DOI:{doi}", save_path: "{save_path}"}
     rate_per_second: 1

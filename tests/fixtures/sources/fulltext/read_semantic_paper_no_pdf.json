@@ -1,0 +1,15 @@
+{
+ "meta": null,
+ "content": [
+  {
+   "type": "text",
+   "text": "Error: Could not find PDF URL for paper DOI:10.1371/journal.pcbi.1004668",
+   "annotations": null,
+   "meta": null
+  }
+ ],
+ "structuredContent": {
+  "result": "Error: Could not find PDF URL for paper DOI:10.1371/journal.pcbi.1004668"
+ },
+ "isError": false
+}
