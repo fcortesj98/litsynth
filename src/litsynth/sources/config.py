@@ -15,10 +15,15 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from litsynth.core.errors import SourceConfigError
-from litsynth.core.models import IdType
+from litsynth.core.models import IdType, PaperIds
 from litsynth.sources.parsing import DEFAULT_FIELDS
 from litsynth.sources.safety import check_tool
-from litsynth.sources.templates import PLACEHOLDERS, placeholders
+from litsynth.sources.templates import (
+    ID_PLACEHOLDERS,
+    PLACEHOLDERS,
+    ROUTE_PLACEHOLDERS,
+    placeholders,
+)
 
 
 class _Model(BaseModel):
@@ -65,6 +70,10 @@ class ServerConfig(_Model):
         default_factory=dict,
         description="Server variable -> name of our variable whose value it receives (stdio).",
     )
+    fixed_env: dict[str, str] = Field(
+        default_factory=dict,
+        description="Server variable -> constant value, e.g. a size limit (stdio; no secrets).",
+    )
     url: str | None = Field(default=None, pattern=r"^https://", description="Endpoint (HTTP).")
     headers: dict[str, str] = Field(
         default_factory=dict, description="HTTP headers; values may use ${VAR} from .env."
@@ -79,10 +88,10 @@ class ServerConfig(_Model):
         if self.transport == "stdio" and (self.command is None or self.url or self.headers):
             raise ValueError("a stdio server needs `command` and takes no `url` or `headers`")
         if self.transport == "streamable_http" and (
-            self.url is None or self.command or self.args or self.env
+            self.url is None or self.command or self.args or self.env or self.fixed_env
         ):
             raise ValueError("an HTTP server needs `url` and takes no `command`, `args` or `env`")
-        names = [*self.env, *self.env.values(), *self.enabled_if_env]
+        names = [*self.env, *self.env.values(), *self.fixed_env, *self.enabled_if_env]
         names += [name for value in self.headers.values() for name in variables(value)]
         for name in names:
             if not name.isidentifier():
@@ -131,15 +140,74 @@ class SourceConfig(SourceSettings):
         return self
 
 
+IdName = Literal["doi", "arxiv", "pmid", "pmcid", "s2", "openalex"]
+
+
+class RouteConfig(SourceSettings):
+    """One tool of one server that returns the full text of a paper, given its identifiers."""
+
+    timeout_seconds: float = Field(default=120.0, gt=0, le=300)
+    total_timeout_seconds: float = Field(default=150.0, gt=0, le=600)
+    server: str = Field(min_length=1)
+    tool: str = Field(min_length=1)
+    arguments: dict[str, Any] = Field(
+        description="Tool arguments; strings may use {doi}, {arxiv}, {pmid}, {pmcid}, {s2}, "
+        "{openalex} and {save_path}."
+    )
+    needs: tuple[IdName, ...] = Field(
+        min_length=1, description="Identifiers a paper must have for this route to be tried."
+    )
+    doi_prefixes: tuple[str, ...] = Field(
+        default=(), description="Only DOIs starting with one of these (e.g. 10.1016/), if set."
+    )
+    text_path: str | None = Field(
+        default=None, description="Dotted path to the text in a JSON result, if not the result."
+    )
+    min_chars: int = Field(
+        default=2000, ge=1, description="Shorter answers are messages or abstracts, not full text."
+    )
+
+    @model_validator(mode="after")
+    def _check_template(self) -> Self:
+        check_tool(self.tool)
+        try:
+            used = set(placeholders(self.arguments))
+        except ValueError as error:
+            raise ValueError(f"invalid argument template: {error}") from error
+        unknown = used - ROUTE_PLACEHOLDERS
+        if unknown:
+            raise ValueError(
+                f"unknown placeholders {sorted(unknown)}; use {sorted(ROUTE_PLACEHOLDERS)}"
+            )
+        missing = sorted((used & ID_PLACEHOLDERS) - set(self.needs))
+        if missing:
+            raise ValueError(f"arguments use {missing}, so `needs` must list them")
+        if self.doi_prefixes and "doi" not in self.needs:
+            raise ValueError("`doi_prefixes` needs `doi` in `needs`")
+        if any(not prefix.startswith("10.") for prefix in self.doi_prefixes):
+            raise ValueError("DOI prefixes start with '10.'")
+        return self
+
+    def accepts(self, ids: PaperIds) -> bool:
+        """Whether a paper with ``ids`` has what this route needs."""
+        if any(getattr(ids, name) is None for name in self.needs):
+            return False
+        return not self.doi_prefixes or (ids.doi or "").startswith(self.doi_prefixes)
+
+
 class SourcesConfig(_Model):
     servers: dict[str, ServerConfig] = Field(default_factory=dict)
     sources: dict[str, SourceConfig] = Field(default_factory=dict)
+    fulltext: dict[str, RouteConfig] = Field(
+        default_factory=dict, description="Full-text routes, tried in this order."
+    )
 
     @model_validator(mode="after")
     def _check_servers(self) -> Self:
-        for name, source in self.sources.items():
-            if source.server not in self.servers:
-                raise ValueError(f"source {name!r} names unknown server {source.server!r}")
+        for kind, entries in (("source", self.sources), ("route", self.fulltext)):
+            for name, entry in entries.items():
+                if entry.server not in self.servers:
+                    raise ValueError(f"{kind} {name!r} names unknown server {entry.server!r}")
         return self
 
     @property
@@ -149,6 +217,15 @@ class SourcesConfig(_Model):
             name: source
             for name, source in self.sources.items()
             if source.enabled and self.servers[source.server].enabled
+        }
+
+    @property
+    def enabled_routes(self) -> dict[str, RouteConfig]:
+        """Full-text routes that are enabled, on a server that is enabled, in order."""
+        return {
+            name: route
+            for name, route in self.fulltext.items()
+            if route.enabled and self.servers[route.server].enabled
         }
 
     @classmethod

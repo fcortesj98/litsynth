@@ -1,17 +1,23 @@
-"""Tool arguments from YAML templates: ``{text}``, ``{limit}``, ``{since}``, ``{since_year}``.
+"""Tool arguments from YAML templates.
 
-A value that is exactly ``"{limit}"`` becomes an integer. An argument whose template uses a
-``since`` placeholder is left out when the query has no date, so sources without a date filter
-need no special case.
+Search sources use ``{text}``, ``{limit}``, ``{since}`` and ``{since_year}``. A value that is
+exactly ``"{limit}"`` becomes an integer. An argument whose template uses a ``since``
+placeholder is left out when the query has no date, so sources without a date filter need no
+special case.
+
+Full-text routes use a paper's identifiers (``{doi}``, ``{arxiv}``, ...) and ``{save_path}``.
 """
 
 import string
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from litsynth.sources.base import SourceQuery
 
 PLACEHOLDERS = frozenset({"text", "limit", "since", "since_year"})
+#: Identifier placeholders of full-text routes (fields of `PaperIds`).
+ID_PLACEHOLDERS = frozenset({"doi", "arxiv", "pmid", "pmcid", "s2", "openalex"})
+ROUTE_PLACEHOLDERS = ID_PLACEHOLDERS | {"save_path"}
 _DATED = frozenset({"since", "since_year"})
 _FORMATTER = string.Formatter()
 
@@ -55,3 +61,14 @@ def render(template: Any, query: SourceQuery) -> Any:
         since=query.since.isoformat() if query.since else "",
         since_year=query.since.year if query.since else "",
     )
+
+
+def fill(template: Any, values: Mapping[str, str]) -> Any:
+    """``template`` with every placeholder replaced by its value in ``values``."""
+    if isinstance(template, dict):
+        return {k: fill(v, values) for k, v in template.items()}
+    if isinstance(template, list | tuple):
+        return [fill(v, values) for v in template]
+    if not isinstance(template, str):
+        return template
+    return template.format_map(values)
