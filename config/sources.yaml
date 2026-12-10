@@ -45,6 +45,32 @@ servers:
       Authorization: Bearer ${SERPAPI_API_KEY}
     enabled_if_env: [SERPAPI_API_KEY]
 
+  # litsynth's own publisher TDM server (src/litsynth/mcp_servers/publisher_tdm), one process
+  # per publisher, each started only when its key is set in .env. Full text only for articles
+  # your key or institution is entitled to; the server keeps to each publisher's rate limit.
+  wiley_tdm:
+    command: litsynth-tdm
+    args: [wiley]
+    env:
+      LITSYNTH_CONTACT_EMAIL: LITSYNTH_CONTACT_EMAIL
+      WILEY_TDM_TOKEN: WILEY_TDM_TOKEN
+    enabled_if_env: [WILEY_TDM_TOKEN]
+  elsevier_tdm:
+    command: litsynth-tdm
+    args: [elsevier]
+    env:
+      LITSYNTH_CONTACT_EMAIL: LITSYNTH_CONTACT_EMAIL
+      ELSEVIER_API_KEY: ELSEVIER_API_KEY
+      ELSEVIER_INSTTOKEN: ELSEVIER_INSTTOKEN
+    enabled_if_env: [ELSEVIER_API_KEY]
+  springer_tdm:
+    command: litsynth-tdm
+    args: [springer]
+    env:
+      LITSYNTH_CONTACT_EMAIL: LITSYNTH_CONTACT_EMAIL
+      SPRINGER_NATURE_API_KEY: SPRINGER_NATURE_API_KEY
+    enabled_if_env: [SPRINGER_NATURE_API_KEY]
+
 # Placeholders in arguments: {text}, {limit}, {since}, {since_year}. An argument that uses a
 # date placeholder is left out when the run has no --since.
 sources:
@@ -160,6 +186,31 @@ fulltext:
       <<: *get_fulltext
       source: {kind: doi, value: "{doi}"}
     text_path: content
+    rate_per_second: 3
+  # Publisher TDM routes. The server already retries and rate-limits, so the route does not.
+  wiley_tdm:
+    server: wiley_tdm
+    tool: fetch_fulltext
+    needs: [doi]
+    doi_prefixes: [10.1002/, 10.1111/]
+    arguments: {doi: "{doi}"}
+    max_retries: 0
+    rate_per_second: 3
+  elsevier_tdm:
+    server: elsevier_tdm
+    tool: fetch_fulltext
+    needs: [doi]
+    doi_prefixes: [10.1016/]
+    arguments: {doi: "{doi}"}
+    max_retries: 0
+    rate_per_second: 3
+  springer_tdm:              # open-access articles only (Springer Nature Open Access API)
+    server: springer_tdm
+    tool: fetch_fulltext
+    needs: [doi]
+    doi_prefixes: [10.1007/, 10.1038/, 10.1186/]
+    arguments: {doi: "{doi}"}
+    max_retries: 0
     rate_per_second: 3
   semantic_scholar_oa:       # Semantic Scholar's open-access PDF link
     server: paper_search

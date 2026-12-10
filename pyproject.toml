@@ -7,6 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
+  "fastmcp>=3.4",
   "httpx>=0.29.0",
   "langchain>=1.5.2",
   "langchain-core>=1.8.5",
@@ -16,6 +17,7 @@ dependencies = [
   "langgraph>=1.2.25",
   "pydantic>=2.14.4",
   "pydantic-settings>=2.16.3",
+  "pypdf>=7.3",
   "python-dotenv>=1.1",
   "pyyaml>=6.0.4",
   "typer>=0.29.3",
@@ -27,6 +29,7 @@ classifiers = [
 
 [project.scripts]
 litsynth = "litsynth.cli:app"
+litsynth-tdm = "litsynth.mcp_servers.publisher_tdm:main"
 
 # Built-in agents. Third-party packages register theirs the same way (ADR 0004).
 [project.entry-points."litsynth.agents"]

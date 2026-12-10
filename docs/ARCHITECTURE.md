@@ -61,7 +61,7 @@ scored 3 or more.
 | `litsynth.screening` | Screening judgement and decision models, and the deterministic screening rules | 3 |
 | `litsynth.graph` | LangGraph state, nodes, wiring and the run entry point (checkpointing in Phase 11) | 3, 11 |
 | `litsynth.sources` | `Source` interface, MCP-backed sources and their config, generic result parser, HTTP access | 4 |
-| `litsynth.mcp_servers` | Custom FastMCP servers (e.g. the full-text resolver) | 5 |
+| `litsynth.mcp_servers` | Custom FastMCP servers (the publisher TDM server, `litsynth-tdm`) | 5 |
 | `litsynth.storage` | SQLite paper registry and the vector store interface | 1, 8 |
 | `litsynth.output` | Report rendering (Markdown now; BibTeX, PDF and docx in Phase 12) | 3, 12 |
 | `litsynth.cli` | Command-line entry point: `litsynth run`, `litsynth agents` | 3 |
@@ -180,8 +180,9 @@ See [ADR 0011](adr/0011-fulltext-routes.md).
   papers at a time, each under a total time limit; the first route with text wins and is
   recorded on the document. A paper no route can serve keeps its abstract, with a note
   (`RunState.retrieve_notes`, printed by the CLI with a count of full texts per route).
-- Planned (5c): a small custom FastMCP server for publisher TDM APIs (Wiley, Elsevier, Springer
-  Nature), each enabled only when its key is set.
+- Publisher TDM routes (Wiley, Elsevier, Springer Nature) go through litsynth's own FastMCP
+  server, `litsynth-tdm`, one process per publisher, started only when its key is set and routed
+  by DOI prefix ([ADR 0012](adr/0012-publisher-tdm-server.md)).
 
 ## 9. Storage — *registry current (Phase 1); vector store planned (Phase 8)*
 
