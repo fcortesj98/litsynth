@@ -363,3 +363,18 @@ def test_transient_errors(text: str, transient: bool) -> None:
 )
 def test_error_summary(text: str, summary: str) -> None:
     assert error_summary(text) == summary
+
+
+async def test_servers_that_fail_while_stopping_do_not_fail_the_run(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    @asynccontextmanager
+    async def open_session(server: str) -> AsyncIterator[ClientSession]:
+        async with create_connected_server_and_client_session(fake_server()) as session:
+            yield session
+        raise ExceptionGroup("unhandled errors in a TaskGroup", [RuntimeError("broken stream")])
+
+    pool = McpSourcePool(config(a={"tool": "search_fake"}), environ={}, open_session=open_session)
+    async with pool:
+        assert await pool.sources["a"].search(SourceQuery(text="rag"))
+    assert "did not stop cleanly" in caplog.text

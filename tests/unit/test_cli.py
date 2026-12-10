@@ -19,7 +19,7 @@ from litsynth.core.errors import (
     SearchError,
     SourceConfigError,
 )
-from litsynth.core.models import ResearchBrief
+from litsynth.core.models import Document, ResearchBrief
 from litsynth.graph.runner import RunResult
 from litsynth.graph.state import RunState, StopReason
 from litsynth.llm.usage import AgentUsage, UsageReport
@@ -34,14 +34,15 @@ def isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Run from an empty directory, so a developer's .env never leaks into the tests.
 
     ``./config`` is the repository's configuration with the offline stub search, so no test
-    starts a real MCP server.
+    starts a real MCP server (search and retrieve use the stubs).
     """
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("LITSYNTH_RUN_COST_CAP_USD", raising=False)
     shutil.copytree(REPO_CONFIG, STUB_CONFIG)
     pipeline = STUB_CONFIG / "pipeline.yaml"
     text = pipeline.read_text(encoding="utf-8")
-    pipeline.write_text(re.sub(r"search: basic_search", "search: stub_search", text))
+    text = re.sub(r"search: basic_search", "search: stub_search", text)
+    pipeline.write_text(re.sub(r"retrieve: mcp_retrieve", "retrieve: stub_retrieve", text))
 
 
 def invoke(*args: str) -> Any:
@@ -110,14 +111,27 @@ def test_options_reach_the_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (kwargs["max_results"], kwargs["max_full_text"]) == (7, 0)
 
 
-def test_search_notes_are_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_search_and_retrieve_notes_are_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    def full(key: str, route: str) -> Document:
+        return Document(paper_key=key, status="full_text", text="t", route=route)
+
     state = RunState(
-        brief=ResearchBrief(question="q"), search_notes=("crossref: timed out after 90 s",)
+        brief=ResearchBrief(question="q"),
+        search_notes=("crossref: timed out after 90 s",),
+        documents=(
+            full("doi:10.5555/a", "arxiv"),
+            full("doi:10.5555/b", "pmc_by_pmid"),
+            full("doi:10.5555/c", "arxiv"),
+            Document(paper_key="doi:10.5555/d", status="abstract_only", text="t", route="abstract"),
+        ),
+        retrieve_notes=("doi:10.5555/e: open_access_by_doi: no full text",),
     )
     capture_run(monkeypatch, lambda: RunResult(state, UsageReport(cap_usd=Decimal(1), agents={})))
     result = invoke("run", "q")
     assert result.exit_code == 0, result.output
     assert "Search: crossref: timed out after 90 s" in result.stderr
+    assert "Full text: 3 papers (arxiv 2, pmc_by_pmid 1)" in result.stderr
+    assert "No full text: doi:10.5555/e: open_access_by_doi: no full text" in result.stderr
 
 
 def test_budget_stop_writes_partial_report(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

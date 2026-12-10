@@ -59,6 +59,9 @@ class RetrieveInput(_Model):
 
 class RetrieveOutput(_Model):
     documents: tuple[Document, ...] = ()
+    notes: tuple[str, ...] = Field(
+        default=(), description="Papers without full text and why, and routes left out."
+    )
 
 
 class ExtractInput(_Model):

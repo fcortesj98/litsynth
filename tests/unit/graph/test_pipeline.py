@@ -35,6 +35,7 @@ from litsynth.llm.config import ModelSpec
 from litsynth.llm.factory import ModelPricing, ResolvedModel
 from litsynth.llm.usage import UsageTracker
 from litsynth.sources import McpSourcePool
+from litsynth.sources.base import FULLTEXT
 from litsynth.testing.fakes import fake_chat_model, token_usage
 
 REPO_CONFIG = Path(__file__).parents[3] / "config"
@@ -300,7 +301,7 @@ async def test_budget_stop_keeps_partial_results(
 
 
 def test_agents_receive_the_mcp_sources_of_the_config_dir() -> None:
-    sources = mcp_sources(REPO_CONFIG / "sources.yaml")
+    sources = mcp_sources(REPO_CONFIG / "sources.yaml", Path("downloads"))
     agents = build_agents(
         PipelineConfig(stages=STUB_STAGES),
         registry_with(),
@@ -310,9 +311,11 @@ def test_agents_receive_the_mcp_sources_of_the_config_dir() -> None:
         sources,
     )
     assert all(agent.deps.sources is sources for agent in agents.values())  # type: ignore[attr-defined]
-    pool = sources()  # reads sources.yaml; starts no server until entered
+    pool = sources(FULLTEXT)  # reads sources.yaml; starts no server until entered
     assert isinstance(pool, McpSourcePool)
     assert "openalex" in pool.config.sources
+    assert pool.kinds == {"fulltext"}
+    assert pool.save_path == Path("downloads").resolve()
 
 
 async def test_a_stop_in_the_first_node_ends_the_run() -> None:

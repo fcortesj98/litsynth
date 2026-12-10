@@ -33,6 +33,9 @@ class RunState(BaseModel):
     documents: tuple[Document, ...] = Field(
         default=(), description="Text for included papers (retrieved, or the abstract)."
     )
+    retrieve_notes: tuple[str, ...] = Field(
+        default=(), description="Papers without full text and why, and routes left out."
+    )
     evidence: tuple[Evidence, ...] = ()
     report: Report | None = None
     stopped: StopReason | None = None

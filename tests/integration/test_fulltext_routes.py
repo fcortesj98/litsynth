@@ -11,7 +11,7 @@ import pytest
 
 from litsynth.core.models import PaperIds
 from litsynth.sources import McpSourcePool, SourcesConfig
-from litsynth.sources.mcp import FULLTEXT
+from litsynth.sources.base import FULLTEXT
 
 pytestmark = pytest.mark.integration
 

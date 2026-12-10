@@ -176,9 +176,12 @@ See [ADR 0011](adr/0011-fulltext-routes.md).
   per route. Each call has the search sources' safeguards (rate limit, timeout, retries,
   deny-list). An answer shorter than `min_chars` counts as no text from that route.
 - Downloaded PDFs stay under `LITSYNTH_DATA_DIR/fulltext`.
-- Planned: a no-LLM retrieve agent (5b) and a small custom FastMCP server for publisher TDM APIs
-  (Wiley, Elsevier, Springer Nature), each enabled only when its key is set (5c). Papers with no
-  working route keep their abstract.
+- The `mcp_retrieve` agent (no LLM) tries the routes in order for each shortlisted paper, 4
+  papers at a time, each under a total time limit; the first route with text wins and is
+  recorded on the document. A paper no route can serve keeps its abstract, with a note
+  (`RunState.retrieve_notes`, printed by the CLI with a count of full texts per route).
+- Planned (5c): a small custom FastMCP server for publisher TDM APIs (Wiley, Elsevier, Springer
+  Nature), each enabled only when its key is set.
 
 ## 9. Storage — *registry current (Phase 1); vector store planned (Phase 8)*
 

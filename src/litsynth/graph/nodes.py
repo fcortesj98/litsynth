@@ -139,7 +139,10 @@ class PipelineNodes:
             return {"documents": ()}
         output = await self.agents["retrieve"](RetrieveInput(papers=tuple(shortlist)))
         assert isinstance(output, RetrieveOutput)  # noqa: S101
-        return {"documents": tuple(d for d in output.documents if d.text is not None)}
+        return {
+            "documents": tuple(d for d in output.documents if d.text is not None),
+            "retrieve_notes": output.notes,
+        }
 
     async def _screen_full(self, state: RunState, update: Update) -> Update:
         texts = {d.paper_key: d.text for d in state.documents}

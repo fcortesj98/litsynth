@@ -13,7 +13,7 @@ from collections.abc import Callable, Collection, Mapping
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from pathlib import Path
 from types import TracebackType
-from typing import Literal, Self
+from typing import Self
 
 from dotenv import dotenv_values
 from langchain_mcp_adapters.client import MultiServerMCPClient
@@ -22,7 +22,7 @@ from mcp import ClientSession
 
 from litsynth.core.errors import SourceError
 from litsynth.core.models import Paper
-from litsynth.sources.base import FulltextRoute, Source, SourceQuery
+from litsynth.sources.base import SEARCH, FulltextRoute, PoolKind, Source, SourceQuery
 from litsynth.sources.calls import call_tool
 from litsynth.sources.config import (
     RouteConfig,
@@ -43,9 +43,6 @@ PASSTHROUGH = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_pro
 PASSTHROUGH_PREFIXES = ("UV_",)
 
 SessionOpener = Callable[[str], AbstractAsyncContextManager[ClientSession]]
-PoolKind = Literal["search", "fulltext"]
-SEARCH: tuple[PoolKind, ...] = ("search",)
-FULLTEXT: tuple[PoolKind, ...] = ("fulltext",)
 
 
 def load_environment(env_file: Path | None = Path(".env")) -> dict[str, str]:
@@ -257,4 +254,7 @@ class McpSourcePool:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        await self._stack.aclose()
+        try:
+            await self._stack.aclose()
+        except Exception as error:  # e.g. a late answer to a call we stopped waiting for
+            logger.warning("MCP servers did not stop cleanly: %r", error)

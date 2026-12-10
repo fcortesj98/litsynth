@@ -7,7 +7,7 @@
 stages:
   search: basic_search        # real sources from config/sources.yaml
   screen: stub_screen
-  retrieve: stub_retrieve
+  retrieve: mcp_retrieve      # full-text routes from config/sources.yaml
   extract: stub_extract
   synthesize: stub_synthesize
   verify: stub_verify

@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from litsynth.core.errors import SourceConfigError, SourceError
 from litsynth.core.models import PaperIds
 from litsynth.sources import McpSourcePool, RateLimiter, SourcesConfig
+from litsynth.sources.base import FULLTEXT
 from litsynth.sources.config import RouteConfig, ServerConfig
 from litsynth.sources.fulltext import (
     McpRoute,
@@ -23,7 +24,7 @@ from litsynth.sources.fulltext import (
     result_text,
     route_values,
 )
-from litsynth.sources.mcp import FULLTEXT, server_env
+from litsynth.sources.mcp import server_env
 from litsynth.sources.templates import fill
 
 LONG_TEXT = "A full article paragraph about maintenance. " * 60

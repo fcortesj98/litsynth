@@ -11,7 +11,7 @@ from litsynth.agents.base import BaseAgent
 from litsynth.agents.stages import SearchInput, SearchOutput
 from litsynth.core.errors import AgentDependencyError, SearchError, SourceError
 from litsynth.core.models import Paper, ResearchBrief
-from litsynth.sources.base import Source, SourcePool, SourceQuery
+from litsynth.sources.base import SEARCH, Source, SourcePool, SourceQuery
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +40,7 @@ class BasicSearch(BaseAgent[SearchInput, SearchOutput]):
             since=data.brief.since,
             limit=min(data.max_results, MAX_PER_SOURCE),
         )
-        async with self.deps.sources() as pool:
+        async with self.deps.sources(SEARCH) as pool:
             names = list(pool.sources)
             outcomes = await asyncio.gather(*(_search_one(pool, name, query) for name in names))
             skipped = dict(pool.skipped)
