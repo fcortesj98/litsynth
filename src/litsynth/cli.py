@@ -194,6 +194,12 @@ def run(
         err.print(f"Report written to {out}", highlight=False)
     for note in result.state.search_notes:
         err.print(f"[yellow]Search:[/] {note}", highlight=False)
+    routes = Counter(d.route for d in result.state.documents if d.status == "full_text")
+    if routes:
+        by_route = ", ".join(f"{route} {n}" for route, n in routes.most_common())
+        err.print(f"Full text: {routes.total()} papers ({by_route})", highlight=False)
+    for note in result.state.retrieve_notes:
+        err.print(f"[yellow]No full text:[/] {note}", highlight=False)
     err.print(screening_table(result))
     err.print(usage_table(result.usage))
     if result.stopped is not None:

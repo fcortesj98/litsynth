@@ -5,10 +5,10 @@ server declared in ``config/sources.yaml``. Both return `Paper` records. See
 ``docs/adr/0009-source-layer.md``.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from contextlib import AbstractAsyncContextManager
 from datetime import date
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -48,8 +48,14 @@ class FulltextRoute(Protocol):
     async def fetch(self, ids: PaperIds) -> str: ...
 
 
+#: What a pool opens: search sources, full-text routes, or both.
+PoolKind = Literal["search", "fulltext"]
+SEARCH: tuple[PoolKind, ...] = ("search",)
+FULLTEXT: tuple[PoolKind, ...] = ("fulltext",)
+
+
 class SourcePool(Protocol):
-    """The sources of one search, open for the duration of an ``async with`` block."""
+    """Sources and full-text routes, open for the duration of an ``async with`` block."""
 
     @property
     def sources(self) -> Mapping[str, Source]:
@@ -65,6 +71,20 @@ class SourcePool(Protocol):
         """Longest one search of source ``name`` may take, retries included."""
         ...
 
+    @property
+    def routes(self) -> Mapping[str, FulltextRoute]:
+        """The enabled full-text routes, in the order they are tried."""
+        ...
 
-#: Opens a fresh `SourcePool`; injected into search agents through `AgentDeps`.
-SourcePoolFactory = Callable[[], AbstractAsyncContextManager[SourcePool]]
+    @property
+    def skipped_routes(self) -> Mapping[str, str]:
+        """Routes left out, with the reason (e.g. a missing API key)."""
+        ...
+
+    def route_timeout(self, name: str) -> float:
+        """Longest one fetch through route ``name`` may take, retries included."""
+        ...
+
+
+#: Opens a fresh `SourcePool` with the given kinds; injected into agents through `AgentDeps`.
+SourcePoolFactory = Callable[[Collection[PoolKind]], AbstractAsyncContextManager[SourcePool]]

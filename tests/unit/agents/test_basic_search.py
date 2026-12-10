@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import date
 
@@ -14,7 +14,7 @@ from litsynth.agents.stages import SearchInput, SearchOutput
 from litsynth.core.errors import AgentDependencyError, SearchError, SourceError
 from litsynth.core.models import Paper, PaperIds, ResearchBrief
 from litsynth.core.settings import Settings
-from litsynth.sources.base import SourcePool, SourceQuery
+from litsynth.sources.base import SEARCH, PoolKind, SourcePool, SourceQuery
 
 BRIEF = ResearchBrief(
     question="How is RAG used in maintenance?", subject="RAG", since=date(2023, 1, 1)
@@ -62,6 +62,7 @@ class FakePool:
         self.skipped = dict(skipped)
         self.timeout = timeout
         self.closed = False
+        self.kinds: list[Collection[PoolKind]] = []
 
     def total_timeout(self, name: str) -> float:
         return self.timeout
@@ -81,7 +82,8 @@ def agent_for(
         finally:
             pool.closed = True
 
-    def factory() -> AbstractAsyncContextManager[SourcePool]:
+    def factory(kinds: Collection[PoolKind]) -> AbstractAsyncContextManager[SourcePool]:
+        pool.kinds.append(kinds)
         return open_pool()
 
     return BasicSearch(AgentDeps(settings=Settings(_env_file=None), sources=factory)), pool
@@ -120,6 +122,7 @@ async def test_query_since_and_limit_reach_every_source() -> None:
     for source in pool.sources.values():
         assert source.queries == [SourceQuery(text="RAG", since=date(2023, 1, 1), limit=200)]
     assert pool.closed
+    assert pool.kinds == [SEARCH]
 
 
 # --- results and notes -----------------------------------------------------------------------

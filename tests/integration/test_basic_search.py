@@ -23,8 +23,8 @@ CONFIG = Path(__file__).parents[2] / "config" / "sources.yaml"
 
 
 @pytest.mark.skipif(shutil.which("uvx") is None, reason="needs uvx to start the MCP servers")
-async def test_basic_search_finds_papers() -> None:
-    agent = BasicSearch(AgentDeps(settings=Settings(), sources=mcp_sources(CONFIG)))
+async def test_basic_search_finds_papers(tmp_path: Path) -> None:
+    agent = BasicSearch(AgentDeps(settings=Settings(), sources=mcp_sources(CONFIG, tmp_path)))
     brief = ResearchBrief(
         question="How is retrieval-augmented generation used in industrial maintenance?",
         subject="retrieval augmented generation",

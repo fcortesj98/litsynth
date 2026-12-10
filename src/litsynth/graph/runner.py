@@ -5,6 +5,7 @@ usage handler only for agents that need an LLM), runs the graph and returns the 
 with the run's usage report.
 """
 
+from collections.abc import Collection
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,7 +21,7 @@ from litsynth.graph.state import RunState, StopReason
 from litsynth.llm.config import ModelsConfig
 from litsynth.llm.factory import build_chat_model
 from litsynth.llm.usage import UsageReport, UsageTracker
-from litsynth.sources.base import SourcePool, SourcePoolFactory
+from litsynth.sources.base import PoolKind, SourcePool, SourcePoolFactory
 from litsynth.sources.config import SourcesConfig
 from litsynth.sources.mcp import McpSourcePool
 
@@ -35,11 +36,14 @@ class RunResult:
         return self.state.stopped
 
 
-def mcp_sources(path: Path) -> SourcePoolFactory:
-    """Opens the MCP sources of ``path``; the file is read only when a search opens them."""
+def mcp_sources(path: Path, save_path: Path) -> SourcePoolFactory:
+    """Opens the MCP sources or routes of ``path``; the file is read only when a pool opens.
 
-    def open_pool() -> AbstractAsyncContextManager[SourcePool]:
-        return McpSourcePool(SourcesConfig.load(path))
+    Full-text routes save downloaded PDFs in ``save_path``.
+    """
+
+    def open_pool(kinds: Collection[PoolKind]) -> AbstractAsyncContextManager[SourcePool]:
+        return McpSourcePool(SourcesConfig.load(path), kinds=kinds, save_path=save_path)
 
     return open_pool
 
@@ -101,7 +105,7 @@ async def run_pipeline(
         settings,
         tracker,
         config_dir / "models.yaml",
-        mcp_sources(config_dir / "sources.yaml"),
+        mcp_sources(config_dir / "sources.yaml", settings.data_dir / "fulltext"),
     )
     graph = build_graph(agents, pipeline.screening)
     final = await graph.ainvoke(RunState(brief=brief, max_results=max_results))
