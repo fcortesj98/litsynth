@@ -14,3 +14,7 @@ When recording a new one:
 `serpapi/documented_google_scholar.json` is not a recording: it is built from SerpApi's
 documented Google Scholar response shape with made-up records on `example.org`, because
 recording needs a paid API key.
+
+`fulltext/` holds full-text tool results recorded on open-access papers, with the article text
+replaced by synthetic paragraphs and session data removed, so no publisher content is
+committed. `get_fulltext_doi_no_body.json` is an answer with links but no text.

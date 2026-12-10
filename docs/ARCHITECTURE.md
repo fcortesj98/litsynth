@@ -164,11 +164,21 @@ See [ADR 0009](adr/0009-source-layer.md) and [ADR 0010](adr/0010-mcp-first-sourc
   fails, times out or crashes is dropped with a note (`RunState.search_notes`, printed by the
   CLI). The search fails (`SearchError`, exit code 6) only if no source could be searched.
 
-## 8. Full-text resolution — *planned (Phase 5)*
+## 8. Full-text resolution — *in progress (Phase 5)*
 
-A custom FastMCP server takes a DOI and tries, in order: Unpaywall (open access) → arXiv / PubMed
-Central → publisher TDM APIs (each enabled only when its key is set), routing by DOI prefix, or a
-local Zotero library. It reports which route it used, or falls back to "abstract only".
+See [ADR 0011](adr/0011-fulltext-routes.md).
+
+- Full-text routes are configuration: the `fulltext:` section of `config/sources.yaml` lists
+  tools of the MCP servers already used for search, tried in order for each shortlisted paper:
+  PubMed Central by PMCID or PMID, arXiv, open access by DOI (Unpaywall, CORE), Semantic
+  Scholar's open-access PDF. A route is tried only if the paper has the identifiers it needs.
+- `McpSourcePool(kinds=FULLTEXT)` opens the servers the routes need and builds one `McpRoute`
+  per route. Each call has the search sources' safeguards (rate limit, timeout, retries,
+  deny-list). An answer shorter than `min_chars` counts as no text from that route.
+- Downloaded PDFs stay under `LITSYNTH_DATA_DIR/fulltext`.
+- Planned: a no-LLM retrieve agent (5b) and a small custom FastMCP server for publisher TDM APIs
+  (Wiley, Elsevier, Springer Nature), each enabled only when its key is set (5c). Papers with no
+  working route keep their abstract.
 
 ## 9. Storage — *registry current (Phase 1); vector store planned (Phase 8)*
 

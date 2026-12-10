@@ -1,0 +1,15 @@
+{
+ "meta": null,
+ "content": [
+  {
+   "type": "text",
+   "text": "Error downloading PDF: Response does not contain a PDF header",
+   "annotations": null,
+   "meta": null
+  }
+ ],
+ "structuredContent": {
+  "result": "Error downloading PDF: Response does not contain a PDF header"
+ },
+ "isError": false
+}

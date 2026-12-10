@@ -12,7 +12,7 @@ from typing import Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from litsynth.core.models import Paper
+from litsynth.core.models import Paper, PaperIds
 
 
 class SourceQuery(BaseModel):
@@ -34,6 +34,18 @@ class Source(Protocol):
     name: str
 
     async def search(self, query: SourceQuery) -> list[Paper]: ...
+
+
+class FulltextRoute(Protocol):
+    """A way to get a paper's full text. Raises `SourceError` when it has none."""
+
+    name: str
+
+    def accepts(self, ids: PaperIds) -> bool:
+        """Whether this route can be tried for a paper with ``ids``."""
+        ...
+
+    async def fetch(self, ids: PaperIds) -> str: ...
 
 
 class SourcePool(Protocol):

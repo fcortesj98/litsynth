@@ -1,0 +1,13 @@
+{
+ "meta": null,
+ "content": [
+  {
+   "type": "text",
+   "text": "{\n \"tool\": \"get_fulltext\",\n \"status\": \"partial\",\n \"identifiers\": {\n  \"requested\": {\n   \"kind\": \"doi\",\n   \"value\": \"10.1016/j.jmsy.2026.02.016\"\n  },\n  \"pmcid\": null,\n  \"pmid\": null,\n  \"doi\": \"10.1016/j.jmsy.2026.02.016\"\n },\n \"title\": null,\n \"fulltext_available\": false,\n \"content\": null,\n \"content_sections\": [],\n \"section_selection\": null,\n \"pdf_links\": [\n  {\n   \"source\": \"Publisher (DOI)\",\n   \"url\": \"https://doi.org/10.1016/j.jmsy.2026.02.016\",\n   \"type\": \"landing_page\",\n   \"access\": \"unknown\",\n   \"version\": null,\n   \"license\": null\n  }\n ],\n \"fulltext_license\": null,\n \"fulltext_origin\": null,\n \"fulltext_retrieval\": null,\n \"fulltext_plan_reason\": \"no_body\",\n \"supplied_fulltext\": null,\n \"sources_tried\": [\n  \"unpaywall\",\n  \"institutional\",\n  \"core\",\n  \"pdf_retrieval_fallback\",\n  \"institutional_resolver\",\n  \"doi_landing_page\",\n  \"crossref\",\n  \"semantic_scholar\",\n  \"openalex\",\n  \"doaj\",\n  \"zenodo\"\n ],\n \"sources_completed\": [\n  \"institutional\",\n  \"core\",\n  \"institutional_resolver\",\n  \"doi_landing_page\",\n  \"openalex\",\n  \"pdf_retrieval_fallback\"\n ],\n \"source_errors\": [\n  {\n   \"source\": \"unpaywall\",\n   \"code\": \"upstream_http_error\",\n   \"message\": \"The upstream source returned HTTP 422.\",\n   \"status_code\": 422\n  },\n  {\n   \"source\": \"crossref\",\n   \"code\": \"source_unavailable\",\n   \"message\": \"The upstream source was unavailable during this request.\"\n  },\n  {\n   \"source\": \"semantic_scholar\",\n   \"code\": \"rate_limited\",\n   \"message\": \"Rate limited by the upstream source; retry after the cooldown.\",\n   \"status_code\": 429\n  },\n  {\n   \"source\": \"doaj\",\n   \"code\": \"source_unavailable\",\n   \"message\": \"The upstream source was unavailable during this request.\"\n  },\n  {\n   \"source\": \"zenodo\",\n   \"code\": \"source_unavailable\",\n   \"message\": \"The upstream source was unavailable during this request.\"\n  }\n ],\n \"source_notices\": [],\n \"sources_skipped\": [],\n \"coverage_status\": \"partial\",\n \"deadline_seconds\": 90.0,\n \"source_counts\": [\n  {\n   \"source\": \"Publisher (DOI)\",\n   \"returned\": 1,\n   \"total_available\": null,\n   \"has_more\": null\n  },\n  {\n   \"source\": \"zenodo\",\n   \"returned\": 0,\n   \"total_available\": null,\n   \"has_more\": null\n  }\n ],\n \"include_figures\": false,\n \"figures\": []\n}",
+   "annotations": null,
+   "meta": null
+  }
+ ],
+ "structuredContent": null,
+ "isError": false
+}
