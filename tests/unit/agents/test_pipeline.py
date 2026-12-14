@@ -8,6 +8,7 @@ from litsynth.agents.mcp_retrieve import McpRetrieve
 from litsynth.agents.pipeline import PipelineConfig, ScreeningSettings, check_pipeline
 from litsynth.agents.registry import AgentRegistry, AgentsConfig
 from litsynth.agents.stages import STAGES, SearchInput, SearchOutput
+from litsynth.agents.stubs import StubSearch
 from litsynth.core.errors import PipelineConfigError
 from litsynth.testing.agents import EchoAgent
 
@@ -26,8 +27,8 @@ def test_repository_pipeline_config_searches_real_sources(registry: AgentRegistr
     assert config.screening == ScreeningSettings()
     resolved = check_pipeline(config, registry)
     assert list(resolved) == [s.name for s in STAGES]
-    assert resolved["search"] is BasicSearch
-    assert resolved["retrieve"] is McpRetrieve
+    assert resolved["search"] == (BasicSearch,)
+    assert resolved["retrieve"] == (McpRetrieve,)
 
 
 def test_screening_settings_from_yaml(tmp_path: Path) -> None:
@@ -43,6 +44,27 @@ def test_screening_settings_from_yaml(tmp_path: Path) -> None:
     assert screening.extra_generic_subjects == ("maintenance",)
 
 
+def _stages(**overrides: str) -> str:
+    stages = STUB_STAGES | overrides
+    return "stages:\n" + "".join(f"  {stage}: {agent}\n" for stage, agent in stages.items())
+
+
+def test_search_may_list_several_agents(tmp_path: Path, registry: AgentRegistry) -> None:
+    path = tmp_path / "pipeline.yaml"
+    path.write_text(_stages(search="[stub_search, basic_search]"))
+    config = PipelineConfig.load(path)
+    assert config.agent_names("search") == ("stub_search", "basic_search")
+    assert config.agent_names("screen") == ("stub_screen",)
+    assert check_pipeline(config, registry)["search"] == (StubSearch, BasicSearch)
+
+
+def test_every_listed_search_agent_is_checked(registry: AgentRegistry) -> None:
+    registry.register(EchoAgent)
+    config = PipelineConfig(stages=STUB_STAGES | {"search": ("stub_search", "echo")})
+    with pytest.raises(PipelineConfigError, match="agent 'echo' cannot serve stage 'search'"):
+        check_pipeline(config, registry)
+
+
 @pytest.mark.parametrize(
     ("content", "message"),
     [
@@ -52,6 +74,9 @@ def test_screening_settings_from_yaml(tmp_path: Path) -> None:
         ("screening:\n  abstract_batch_size: 0\n", "stages"),
         ("stages: [\n", "invalid pipeline config"),
         ("", "stages"),
+        (_stages(screen="[stub_screen, stub_screen]"), "stage 'screen' takes one agent"),
+        (_stages(search="[]"), "non-empty list of distinct agents"),
+        (_stages(search="[stub_search, stub_search]"), "non-empty list of distinct agents"),
     ],
 )
 def test_invalid_pipeline_config(tmp_path: Path, content: str, message: str) -> None:
@@ -88,7 +113,7 @@ def test_agent_with_wrong_contract_is_rejected(registry: AgentRegistry) -> None:
 
 def test_output_subclass_is_accepted(registry: AgentRegistry) -> None:
     class RichSearchOutput(SearchOutput):
-        queries: tuple[str, ...] = ()
+        facets: tuple[str, ...] = ()
 
     class RichSearch(BaseAgent[SearchInput, RichSearchOutput]):
         name = "rich_search"
@@ -101,4 +126,4 @@ def test_output_subclass_is_accepted(registry: AgentRegistry) -> None:
     resolved = check_pipeline(
         PipelineConfig(stages=STUB_STAGES | {"search": "rich_search"}), registry
     )
-    assert resolved["search"] is RichSearch
+    assert resolved["search"] == (RichSearch,)

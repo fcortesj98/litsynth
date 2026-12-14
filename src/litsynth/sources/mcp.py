@@ -178,6 +178,10 @@ class McpSourcePool:
         """Longest one search of source ``name`` may take, retries included."""
         return self.config.sources[name].total_timeout_seconds
 
+    def max_queries(self, name: str) -> int | None:
+        """Most queries source ``name`` runs per search, or None for all."""
+        return self.config.sources[name].max_queries
+
     def route_timeout(self, name: str) -> float:
         """Longest one fetch through route ``name`` may take, retries included."""
         return self.config.fulltext[name].total_timeout_seconds

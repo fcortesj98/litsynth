@@ -325,12 +325,16 @@ def test_default_opener_uses_stdio_with_the_server_env() -> None:
     assert McpSourcePool(cfg).environ is not None
 
 
-def test_total_timeout_per_source() -> None:
+def test_total_timeout_and_max_queries_per_source() -> None:
     pool = McpSourcePool(
-        config(a={"tool": "search_fake"}, b={"tool": "search_fake", "total_timeout_seconds": 20}),
+        config(
+            a={"tool": "search_fake"},
+            b={"tool": "search_fake", "total_timeout_seconds": 20, "max_queries": 1},
+        ),
         environ={},
     )
     assert (pool.total_timeout("a"), pool.total_timeout("b")) == (90.0, 20.0)
+    assert (pool.max_queries("a"), pool.max_queries("b")) == (None, 1)
 
 
 @pytest.mark.parametrize(

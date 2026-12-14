@@ -21,6 +21,8 @@ from litsynth.agents.stages import (
     SearchOutput,
 )
 from litsynth.agents.stubs import StubRetrieve, StubScreen
+from litsynth.agents.stubs.data import SAMPLE_PAPERS
+from litsynth.core.dedupe import deduplicate
 from litsynth.core.errors import (
     BudgetExceededError,
     LLMAuthenticationError,
@@ -232,6 +234,26 @@ async def test_full_text_pass_can_reject(tmp_path: Path) -> None:
     )
     published = result.state.decisions["doi:10.5555/litsynth.0001"]
     assert (published.status, published.stage) == ("rejected", "full")
+
+
+class WebSearch(BaseAgent[SearchInput, SearchOutput]):
+    name = "web_search"
+    description = "Finds one new page and one paper the stub search also finds."
+
+    async def run(self, data: SearchInput) -> SearchOutput:
+        page = Paper(title="A maintenance web page", url="https://example.org/page", year=2024)
+        return SearchOutput(papers=(page, SAMPLE_PAPERS[0]), queries=("rag maintenance report",))
+
+
+async def test_several_search_agents_are_merged(tmp_path: Path) -> None:
+    config = config_dir(tmp_path, search="[stub_search, web_search]")
+    result = await run_pipeline(
+        BRIEF, settings=SETTINGS, config_dir=config, registry=registry_with(WebSearch)
+    )
+    state = result.state
+    assert len(state.candidates) == len(SAMPLE_PAPERS) + 2
+    assert len(state.papers) == len(deduplicate(SAMPLE_PAPERS)) + 1  # shared paper merged
+    assert state.search_queries == ("web_search: rag maintenance report",)
 
 
 async def test_extra_generic_subjects_from_config(tmp_path: Path) -> None:

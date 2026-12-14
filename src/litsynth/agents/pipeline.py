@@ -13,8 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from litsynth.agents.base import Agent
 from litsynth.agents.registry import AgentRegistry
-from litsynth.agents.stages import STAGES, StageName
+from litsynth.agents.stages import STAGES, Stage, StageName
 from litsynth.core.errors import AgentRegistrationError, PipelineConfigError
+
+#: Stages that may list several agents; their outputs are merged (see `SearchGroup`).
+MULTI_AGENT_STAGES: frozenset[StageName] = frozenset({"search"})
 
 
 class ScreeningSettings(BaseModel):
@@ -38,7 +41,9 @@ class ScreeningSettings(BaseModel):
 class PipelineConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    stages: dict[StageName, str]
+    stages: dict[StageName, str | tuple[str, ...]] = Field(
+        description="Agent per stage; `search` may list several, run together and merged."
+    )
     screening: ScreeningSettings = ScreeningSettings()
 
     @model_validator(mode="after")
@@ -46,7 +51,19 @@ class PipelineConfig(BaseModel):
         missing = [s.name for s in STAGES if s.name not in self.stages]
         if missing:
             raise ValueError(f"no agent configured for stages: {', '.join(missing)}")
+        for stage, names in self.stages.items():
+            if isinstance(names, str):
+                continue
+            if stage not in MULTI_AGENT_STAGES:
+                raise ValueError(f"stage {stage!r} takes one agent, not a list")
+            if not names or len(set(names)) != len(names):
+                raise ValueError(f"stage {stage!r} needs a non-empty list of distinct agents")
         return self
+
+    def agent_names(self, stage: StageName) -> tuple[str, ...]:
+        """The agents configured for ``stage``, in order."""
+        names = self.stages[stage]
+        return (names,) if isinstance(names, str) else names
 
     @classmethod
     def load(cls, path: Path) -> Self:
@@ -57,22 +74,29 @@ class PipelineConfig(BaseModel):
             raise PipelineConfigError(f"invalid pipeline config {path}: {error}") from error
 
 
-def check_pipeline(config: PipelineConfig, registry: AgentRegistry) -> dict[StageName, type[Agent]]:
-    """Resolve each stage's agent class, checking it is enabled and fits the stage contract."""
-    resolved: dict[StageName, type[Agent]] = {}
+def check_pipeline(
+    config: PipelineConfig, registry: AgentRegistry
+) -> dict[StageName, tuple[type[Agent], ...]]:
+    """Resolve each stage's agent classes, checking each is enabled and fits the stage contract."""
+    resolved: dict[StageName, tuple[type[Agent], ...]] = {}
     for stage in STAGES:
-        name = config.stages[stage.name]
-        try:
-            agent_cls = registry.get(name)
-        except AgentRegistrationError as error:
-            raise PipelineConfigError(f"stage {stage.name!r}: {error}") from error
-        if agent_cls.input_model is not stage.input_model or not issubclass(
-            agent_cls.output_model, stage.output_model
-        ):
-            raise PipelineConfigError(
-                f"agent {name!r} cannot serve stage {stage.name!r}: it takes "
-                f"{agent_cls.input_model.__name__} and returns {agent_cls.output_model.__name__}, "
-                f"the stage needs {stage.input_model.__name__} -> {stage.output_model.__name__}"
-            )
-        resolved[stage.name] = agent_cls
+        resolved[stage.name] = tuple(
+            _resolve(stage, name, registry) for name in config.agent_names(stage.name)
+        )
     return resolved
+
+
+def _resolve(stage: Stage, name: str, registry: AgentRegistry) -> type[Agent]:
+    try:
+        agent_cls = registry.get(name)
+    except AgentRegistrationError as error:
+        raise PipelineConfigError(f"stage {stage.name!r}: {error}") from error
+    if agent_cls.input_model is not stage.input_model or not issubclass(
+        agent_cls.output_model, stage.output_model
+    ):
+        raise PipelineConfigError(
+            f"agent {name!r} cannot serve stage {stage.name!r}: it takes "
+            f"{agent_cls.input_model.__name__} and returns {agent_cls.output_model.__name__}, "
+            f"the stage needs {stage.input_model.__name__} -> {stage.output_model.__name__}"
+        )
+    return agent_cls

@@ -6,7 +6,7 @@ No LLM. Selected for the `search` stage in `config/pipeline.yaml`.
 | | |
 |---|---|
 | Input | `SearchInput`: the research brief and `max_results` (per source) |
-| Output | `SearchOutput`: the papers, in source order, and `notes` about sources that failed, were skipped or found nothing |
+| Output | `SearchOutput`: the papers, in source order, `notes` about sources that failed, were skipped or found nothing, and the query run |
 | Dependencies | `AgentDeps.sources`: a factory that opens a source pool (`McpSourcePool` in a real run, fakes in tests) |
 
 ## Query
@@ -17,6 +17,9 @@ the subject already contains it, e.g. `retrieval-augmented generation industrial
 its own `max_limit`); deduplication later merges the same paper found by several sources.
 
 ## Failures
+
+The searching is `run_searches` in `agents/search_runner.py`, shared with the other search
+agents.
 
 - All sources are searched at once, each in its own task.
 - Each source has a total time limit per search, retries included
@@ -35,5 +38,6 @@ that, remove the key or set `enabled: false` on `google_scholar` in `config/sour
 
 ## Tests
 
-- Unit: `tests/unit/agents/test_basic_search.py` (fake sources; no network).
+- Unit: `tests/unit/agents/test_basic_search.py` and `test_search_runner.py` (fake sources
+  from `litsynth.testing.sources`; no network).
 - Integration: `tests/integration/test_basic_search.py` (real servers, run locally).

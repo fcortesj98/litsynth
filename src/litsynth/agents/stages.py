@@ -30,6 +30,7 @@ class SearchOutput(_Model):
     notes: tuple[str, ...] = Field(
         default=(), description="Sources that failed, were skipped or found nothing."
     )
+    queries: tuple[str, ...] = Field(default=(), description="The queries run, in order.")
 
 
 class ScreenItem(_Model):
