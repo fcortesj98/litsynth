@@ -1,0 +1,101 @@
+"""Query planning: the prompt's user part, reading the model's JSON, and the checked query list."""
+
+from datetime import date
+
+import pytest
+
+from litsynth.agents.query_plan import (
+    MAX_QUERIES,
+    brief_text,
+    checked_queries,
+    parse_query_plan,
+    plan_queries,
+)
+from litsynth.core.models import ResearchBrief
+from litsynth.testing.fakes import fake_chat_model
+
+BRIEF = ResearchBrief(
+    question="How is RAG used in maintenance?", subject="RAG", domain="maintenance"
+)
+
+
+def test_brief_text_has_only_the_fields_set() -> None:
+    full = ResearchBrief(
+        question="Q?",
+        subject="RAG",
+        domain="maintenance",
+        inclusion=("industrial case", "evaluation"),
+        exclusion=("medical",),
+        since=date(2023, 1, 1),
+    )
+    assert brief_text(full) == (
+        "Research question: Q?\nSubject: RAG\nDomain: maintenance\n"
+        "Include: industrial case; evaluation\nExclude: medical\nPublished since: 2023-01-01"
+    )
+    assert brief_text(ResearchBrief(question="Q?")) == "Research question: Q?"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '{"queries": ["a b", "c d"]}',
+        '```json\n{"queries": ["a b", "c d"]}\n```',
+        'Here you go:\n{"queries": ["a b", "c d"]}\nGood luck.',
+    ],
+    ids=["plain", "fenced", "surrounded"],
+)
+def test_parse_query_plan(content: str) -> None:
+    assert parse_query_plan(content).queries == ["a b", "c d"]
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("no json here", "no JSON object"),
+        ('{"queries": [', "no JSON object"),
+        ('{"queries": "a b"}', "invalid query list"),
+        ("{not json}", "invalid query list"),
+    ],
+)
+def test_parse_query_plan_failures(content: str, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        parse_query_plan(content)
+
+
+def test_checked_queries_put_the_base_first_and_clean_up() -> None:
+    generated = [
+        "rag MAINTENANCE",  # same as the base query
+        "  retrieval-augmented   generation maintenance ",
+        "",
+        "x" * 151,
+        "llm fault diagnosis",
+        "Retrieval-augmented generation maintenance",
+        "knowledge graph maintenance",
+        "condition monitoring llm",
+        "one too many",
+    ]
+    assert checked_queries(BRIEF, generated) == (
+        "RAG maintenance",
+        "retrieval-augmented generation maintenance",
+        "llm fault diagnosis",
+        "knowledge graph maintenance",
+        "condition monitoring llm",
+    )
+    assert len(checked_queries(BRIEF, generated)) == MAX_QUERIES
+
+
+async def test_plan_queries_uses_the_model_answer() -> None:
+    llm = fake_chat_model(['{"queries": ["llm fault diagnosis"]}'])
+    assert await plan_queries(llm, "system", BRIEF, agent="llm_search") == (
+        ("RAG maintenance", "llm fault diagnosis"),
+        (),
+    )
+
+
+async def test_unreadable_answer_falls_back_to_the_base_query() -> None:
+    llm = fake_chat_model(["Sorry, I cannot help with that."])
+    queries, notes = await plan_queries(llm, "system", BRIEF, agent="llm_search")
+    assert queries == ("RAG maintenance",)
+    assert notes == (
+        "llm_search: the model's queries could not be read, so only the base query was used",
+    )

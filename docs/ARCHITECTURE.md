@@ -168,6 +168,9 @@ See [ADR 0009](adr/0009-source-layer.md) and [ADR 0010](adr/0010-mcp-first-sourc
   (the first ones; 1 for Google Scholar, which is paid per search), and its `max_results` is
   split across them. The queries run are kept in `RunState.search_queries`, printed by the CLI
   and listed in the report's "Search" section.
+- The `llm_search` agent (the default) makes one LLM call that writes up to 4 more keyword
+  queries from the brief, answered as JSON and checked in plain Python; the base query always
+  comes first ([ADR 0013](adr/0013-search-agents.md)).
 - The `search` stage may list several agents in `config/pipeline.yaml`
   (`search: [a, b]`). They run together as a `SearchGroup`: results are concatenated and
   deduplicated by the next node, one failing agent becomes a note, and the stage fails only if

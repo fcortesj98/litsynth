@@ -1,0 +1,40 @@
+# 0013. Search agents
+
+- **Status:** accepted
+- **Date:** 2026-12-15
+
+## Context
+
+`basic_search` sends one query (the subject plus the domain) to every source. One wording misses
+papers that describe the same idea in other words ("condition monitoring" for "predictive
+maintenance", "RAG" for "retrieval-augmented generation"). Phase 6 adds query generation and,
+separately, web research for grey literature.
+
+## Decision
+
+- **One LLM call writes the queries; searching stays plain Python.** No tool-using loop: cost
+  and behaviour are predictable, and screening (Phase 7) still decides relevance.
+- **JSON in the prompt, not tool calls.** The model answers `{"queries": [...]}`, read by
+  Pydantic after stripping code fences. This works the same on any OpenAI-compatible endpoint,
+  on Ollama and with fake chat models in unit tests.
+- **The base query always comes first.** The generated queries are added to `basic_search`'s
+  query, never replace it, so a generated search never covers less. Sources limited to one
+  query use it.
+- **Checks in plain Python:** normalized whitespace, no empty, duplicate or over-long queries,
+  at most 5 in all. An unreadable answer falls back to the base query with a note. Errors of
+  the model call itself (budget, authentication, endpoint down) are not swallowed.
+- **Cost control per source.** `max_queries` in `config/sources.yaml` limits how many of the
+  queries a source runs (1 for paid sources such as Google Scholar through SerpApi), and each
+  source's `max_results` is split across its queries, so candidates do not multiply.
+- **Several agents in one stage.** `config/pipeline.yaml` may list several search agents; they
+  run together as a `SearchGroup`, their results concatenated and deduplicated by the next node.
+  One failing agent becomes a note; the stage fails only if all fail.
+- **Queries are recorded** in the run state, printed by the CLI and listed in the report, so a
+  review can be reproduced.
+
+## Consequences
+
+- Up to 5 searches per free source per run instead of 1; rate limits and time limits per source
+  apply as before.
+- Query quality depends on the model; the base query keeps a floor under it.
+- `basic_search` remains available, e.g. offline or without an LLM.
