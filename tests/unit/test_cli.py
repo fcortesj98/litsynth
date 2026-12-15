@@ -118,6 +118,7 @@ def test_search_and_retrieve_notes_are_printed(monkeypatch: pytest.MonkeyPatch) 
     state = RunState(
         brief=ResearchBrief(question="q"),
         search_notes=("crossref: timed out after 90 s",),
+        search_queries=("rag maintenance", "condition monitoring llm"),
         documents=(
             full("doi:10.5555/a", "arxiv"),
             full("doi:10.5555/b", "pmc_by_pmid"),
@@ -130,6 +131,7 @@ def test_search_and_retrieve_notes_are_printed(monkeypatch: pytest.MonkeyPatch) 
     result = invoke("run", "q")
     assert result.exit_code == 0, result.output
     assert "Search: crossref: timed out after 90 s" in result.stderr
+    assert "Query: rag maintenance\nQuery: condition monitoring llm" in result.stderr
     assert "Full text: 3 papers (arxiv 2, pmc_by_pmid 1)" in result.stderr
     assert "No full text: doi:10.5555/e: open_access_by_doi: no full text" in result.stderr
 

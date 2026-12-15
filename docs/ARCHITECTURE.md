@@ -163,6 +163,15 @@ See [ADR 0009](adr/0009-source-layer.md) and [ADR 0010](adr/0010-mcp-first-sourc
   has a total time limit per search (`total_timeout_seconds`, retries included); a source that
   fails, times out or crashes is dropped with a note (`RunState.search_notes`, printed by the
   CLI). The search fails (`SearchError`, exit code 6) only if no source could be searched.
+- Search agents share `agents/search_runner.py`: several queries on every source, each
+  (source, query) pair under the source's time limit. A source runs at most its `max_queries`
+  (the first ones; 1 for Google Scholar, which is paid per search), and its `max_results` is
+  split across them. The queries run are kept in `RunState.search_queries`, printed by the CLI
+  and listed in the report's "Search" section.
+- The `search` stage may list several agents in `config/pipeline.yaml`
+  (`search: [a, b]`). They run together as a `SearchGroup`: results are concatenated and
+  deduplicated by the next node, one failing agent becomes a note, and the stage fails only if
+  every agent fails.
 
 ## 8. Full-text resolution — *in progress (Phase 5)*
 

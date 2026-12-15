@@ -26,6 +26,7 @@ class RunState(BaseModel):
     search_notes: tuple[str, ...] = Field(
         default=(), description="Sources that failed, were skipped or found nothing."
     )
+    search_queries: tuple[str, ...] = Field(default=(), description="The queries run, in order.")
     papers: tuple[Paper, ...] = Field(default=(), description="Candidates after deduplication.")
     decisions: dict[str, ScreeningDecision] = Field(
         default_factory=dict, description="Screening decision per paper key."

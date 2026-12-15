@@ -138,6 +138,7 @@ sources:
       params: {engine: google_scholar, q: "{text}", num: "{limit}", as_ylo: "{since_year}"}
       mode: compact
     max_limit: 20             # SerpApi returns at most 20 Scholar results per search
+    max_queries: 1            # paid per search: only the first (base) query
     results_path: organic_results
     fields:
       abstract: snippet

@@ -192,6 +192,8 @@ def run(
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(report, encoding="utf-8")
         err.print(f"Report written to {out}", highlight=False)
+    for query in result.state.search_queries:
+        err.print(f"Query: {query}", highlight=False)
     for note in result.state.search_notes:
         err.print(f"[yellow]Search:[/] {note}", highlight=False)
     routes = Counter(d.route for d in result.state.documents if d.status == "full_text")
@@ -220,8 +222,9 @@ def agents(
     except AgentError as error:
         raise _fail(str(error), Exit.CONFIG) from None
     stage_of: dict[str, list[str]] = {}
-    for stage, name in pipeline.stages.items():
-        stage_of.setdefault(name, []).append(stage)
+    for stage in pipeline.stages:
+        for name in pipeline.agent_names(stage):
+            stage_of.setdefault(name, []).append(stage)
 
     table = Table(title="Agents", title_justify="left")
     for column in ("Agent", "Stages", "LLM", "Description"):

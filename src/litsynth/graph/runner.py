@@ -13,6 +13,7 @@ from pathlib import Path
 from litsynth.agents.base import Agent, AgentDeps
 from litsynth.agents.pipeline import PipelineConfig, check_pipeline
 from litsynth.agents.registry import AgentRegistry
+from litsynth.agents.search_group import SearchGroup
 from litsynth.agents.stages import StageName
 from litsynth.core.models import ResearchBrief
 from litsynth.core.settings import Settings
@@ -56,22 +57,28 @@ def build_agents(
     models_path: Path,
     sources: SourcePoolFactory | None = None,
 ) -> dict[StageName, Agent]:
-    """One agent per stage. Models are configured only for agents that need an LLM."""
+    """One agent per stage (a `SearchGroup` when ``search`` lists several).
+
+    Models are configured only for agents that need an LLM.
+    """
     classes = check_pipeline(pipeline, registry)
     models: ModelsConfig | None = None
     agents: dict[StageName, Agent] = {}
-    for stage, agent_cls in classes.items():
-        deps = AgentDeps(settings=settings, sources=sources)
-        if agent_cls.needs_llm:
-            models = models or ModelsConfig.load(models_path)
-            resolved = build_chat_model(models.spec_for(agent_cls.name), settings)
-            deps = AgentDeps(
-                settings=settings,
-                llm=resolved.chat_model,
-                callbacks=(tracker.handler(agent_cls.name, resolved.pricing),),
-                sources=sources,
-            )
-        agents[stage] = registry.build(agent_cls.name, deps)
+    for stage, stage_classes in classes.items():
+        built: list[Agent] = []
+        for agent_cls in stage_classes:
+            deps = AgentDeps(settings=settings, sources=sources)
+            if agent_cls.needs_llm:
+                models = models or ModelsConfig.load(models_path)
+                resolved = build_chat_model(models.spec_for(agent_cls.name), settings)
+                deps = AgentDeps(
+                    settings=settings,
+                    llm=resolved.chat_model,
+                    callbacks=(tracker.handler(agent_cls.name, resolved.pricing),),
+                    sources=sources,
+                )
+            built.append(registry.build(agent_cls.name, deps))
+        agents[stage] = built[0] if len(built) == 1 else SearchGroup(built)
     return agents
 
 

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from litsynth.core.models import (
@@ -40,7 +40,7 @@ def decision(key: str, status: str, reason: str = "Reason.") -> ScreeningDecisio
 
 
 def state(**fields: Any) -> RunState:
-    return RunState(brief=BRIEF, papers=(A, B, C), **fields)
+    return RunState(**({"brief": BRIEF, "papers": (A, B, C)} | fields))
 
 
 REPORT = Report(
@@ -109,3 +109,26 @@ def test_cited_key_without_paper_and_other_statuses() -> None:
 def test_reference_author_list_is_shortened() -> None:
     paper = Paper(title="T", authors=tuple(Author(name=n) for n in "ABCD"))
     assert format_reference(paper) == "A, B, C et al. (n.d.). T."
+
+
+def test_search_section_lists_queries_and_sources() -> None:
+    found = (
+        A.model_copy(update={"sources": frozenset({"openalex", "crossref"})}),
+        B.model_copy(update={"sources": frozenset({"arxiv"})}),
+        C.model_copy(update={"sources": frozenset({"openalex"})}),
+    )
+    brief = BRIEF.model_copy(update={"since": date(2023, 1, 1)})
+    text = render_markdown(
+        state(brief=brief, candidates=found, search_queries=("rag *maintenance*", "llm"))
+    )
+    assert text.endswith(
+        "## Search\n\nQueries:\n\n- rag \\*maintenance\\*\n- llm\n\n"
+        "Candidates by source: arxiv (1), crossref (1), openalex (2).\n\n"
+        "Published since 2023-01-01.\n"
+    )
+
+
+def test_search_section_without_candidates_or_date() -> None:
+    text = render_markdown(state(search_queries=("q",)))
+    assert text.endswith("## Search\n\nQueries:\n\n- q\n\nNo date limit.\n")
+    assert "## Search" not in render_markdown(state())

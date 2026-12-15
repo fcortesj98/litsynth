@@ -71,6 +71,10 @@ class SourcePool(Protocol):
         """Longest one search of source ``name`` may take, retries included."""
         ...
 
+    def max_queries(self, name: str) -> int | None:
+        """Most queries source ``name`` runs per search, or None for all."""
+        ...
+
     @property
     def routes(self) -> Mapping[str, FulltextRoute]:
         """The enabled full-text routes, in the order they are tried."""

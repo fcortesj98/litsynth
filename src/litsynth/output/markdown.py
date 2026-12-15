@@ -2,6 +2,8 @@
 human review, and a reference list. Minimal on purpose; Phase 12 adds the full exporters.
 """
 
+from collections import Counter
+
 from litsynth.core.models import Paper
 from litsynth.graph.state import RunState
 
@@ -86,4 +88,21 @@ def render_markdown(state: RunState) -> str:
             paper = papers.get(key)
             lines.append(f"{number}. {format_reference(paper) if paper else f'`{key}`'}")
         lines.append("")
+
+    lines += _search_section(state)
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _search_section(state: RunState) -> list[str]:
+    """How the candidates were found: the queries and the sources that returned them."""
+    if not state.search_queries:
+        return []
+    lines = ["## Search", "", "Queries:", ""]
+    lines += [f"- {_escape(query)}" for query in state.search_queries]
+    counts = Counter(name for paper in state.candidates for name in paper.sources)
+    if counts:
+        found = ", ".join(f"{name} ({n})" for name, n in sorted(counts.items()))
+        lines += ["", f"Candidates by source: {found}."]
+    since = state.brief.since
+    lines += ["", f"Published since {since:%Y-%m-%d}." if since else "No date limit."]
+    return [*lines, ""]

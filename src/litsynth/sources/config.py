@@ -120,6 +120,11 @@ class SourceConfig(SourceSettings):
     max_limit: int | None = Field(
         default=None, ge=1, description="Most results the tool accepts per call."
     )
+    max_queries: int | None = Field(
+        default=None,
+        ge=1,
+        description="Most queries per search (the first ones); e.g. 1 for paid sources.",
+    )
     fields: dict[str, str] = Field(
         default_factory=dict,
         description="Paper field -> record path, overriding parsing.DEFAULT_FIELDS.",
