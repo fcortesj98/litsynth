@@ -129,7 +129,8 @@ class McpSourcePool:
     """Starts the servers that the enabled sources or full-text routes need, and builds them.
 
     Use as ``async with McpSourcePool(config) as pool: ... pool.sources ...``; the servers stop
-    on exit. ``kinds`` says what to open: search ``sources``, full-text ``routes``, or both.
+    on exit. ``kinds`` says what to open: scholarly ``sources``, full-text ``routes``, ``web``
+    sources (also in ``sources``), or several.
     ``open_session`` replaces the stdio launcher in tests.
     """
 
@@ -176,11 +177,14 @@ class McpSourcePool:
 
     def total_timeout(self, name: str) -> float:
         """Longest one search of source ``name`` may take, retries included."""
-        return self.config.sources[name].total_timeout_seconds
+        return self._source(name).total_timeout_seconds
 
     def max_queries(self, name: str) -> int | None:
         """Most queries source ``name`` runs per search, or None for all."""
-        return self.config.sources[name].max_queries
+        return self._source(name).max_queries
+
+    def _source(self, name: str) -> SourceConfig:
+        return self.config.sources.get(name) or self.config.web[name]
 
     def route_timeout(self, name: str) -> float:
         """Longest one fetch through route ``name`` may take, retries included."""
@@ -226,9 +230,11 @@ class McpSourcePool:
         return None
 
     async def __aenter__(self) -> Self:
-        sources = self._with_env(
-            self.config.enabled if "search" in self.kinds else {}, self.skipped
-        )
+        searchable = {
+            **(self.config.enabled if "search" in self.kinds else {}),
+            **(self.config.enabled_web if "web" in self.kinds else {}),
+        }
+        sources = self._with_env(searchable, self.skipped)
         routes = self._with_env(
             self.config.enabled_routes if "fulltext" in self.kinds else {}, self.skipped_routes
         )

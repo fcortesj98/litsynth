@@ -250,3 +250,15 @@ def test_helpers() -> None:
     assert identifier("doi", "https://doi.org/10.1000/XYZ") == "10.1000/xyz"
     assert identifier("doi", "nope") is None
     assert identifier("doi", 4) is None
+
+
+def test_documented_google_web(fixture_text: Callable[..., str]) -> None:
+    data = json.loads(fixture_text("sources", "serpapi", "documented_google_web.json"))
+    records = extract_records(CallToolResult.model_validate(data), "organic_results")
+    first, second = parse_records(records, source="google_web", fields={"abstract": "snippet"})
+    assert first.title.startswith("Predictive maintenance with language models")
+    assert first.url == "https://example.org/reports/llm-maintenance-white-paper"
+    assert first.year == 2024
+    assert first.abstract is not None
+    assert first.abstract.startswith("This white paper")
+    assert (second.year, second.authors) == (None, ())

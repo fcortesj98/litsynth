@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from litsynth.sources import SourceQuery
-from litsynth.sources.safety import is_denied
+from litsynth.sources.safety import is_denied, is_denied_url
 from litsynth.sources.templates import all_terms, placeholders, render
 
 
@@ -103,3 +103,34 @@ def test_render_text_terms() -> None:
         "query": "RAG AND maintenance",
         "raw": "RAG for maintenance",
     }
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://sci-hub.se/10.1000/x",
+        "http://www.libgen.is/book/1",
+        "https://z-lib.org",
+        "https://annas-archive.org/md5/1",
+        "http://library.lol/main/1",
+        "https://booksc.me/a",
+        "sci-hub.ru/10.1000/x",
+    ],
+)
+def test_denied_urls(url: str) -> None:
+    assert is_denied_url(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        None,
+        "",
+        "https://arxiv.org/abs/2101.00001",
+        "https://example.org/zlib-guide",
+        "https://www.liberty.edu",
+        "https://www.sciencedirect.com/x",
+    ],
+)
+def test_allowed_urls(url: str | None) -> None:
+    assert not is_denied_url(url)

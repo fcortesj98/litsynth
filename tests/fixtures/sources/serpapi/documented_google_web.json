@@ -1,0 +1,12 @@
+{
+ "content": [
+  {
+   "type": "text",
+   "text": "{\n  \"organic_results\": [\n    {\n      \"position\": 1,\n      \"title\": \"Predictive maintenance with language models: an industry white paper\",\n      \"link\": \"https://example.org/reports/llm-maintenance-white-paper\",\n      \"displayed_link\": \"https://example.org \\u203a reports\",\n      \"date\": \"Mar 5, 2024\",\n      \"snippet\": \"This white paper describes how plants use retrieval-augmented generation to search maintenance manuals ...\",\n      \"source\": \"Example Org\"\n    },\n    {\n      \"position\": 2,\n      \"title\": \"Case study: a maintenance assistant for wind turbines\",\n      \"link\": \"https://example.org/blog/wind-turbine-assistant\",\n      \"displayed_link\": \"https://example.org \\u203a blog\",\n      \"snippet\": \"A research lab blog post on an assistant that answers technicians' questions ...\"\n    }\n  ]\n}"
+  }
+ ],
+ "structuredContent": {
+  "result": "{\n  \"organic_results\": [\n    {\n      \"position\": 1,\n      \"title\": \"Predictive maintenance with language models: an industry white paper\",\n      \"link\": \"https://example.org/reports/llm-maintenance-white-paper\",\n      \"displayed_link\": \"https://example.org \\u203a reports\",\n      \"date\": \"Mar 5, 2024\",\n      \"snippet\": \"This white paper describes how plants use retrieval-augmented generation to search maintenance manuals ...\",\n      \"source\": \"Example Org\"\n    },\n    {\n      \"position\": 2,\n      \"title\": \"Case study: a maintenance assistant for wind turbines\",\n      \"link\": \"https://example.org/blog/wind-turbine-assistant\",\n      \"displayed_link\": \"https://example.org \\u203a blog\",\n      \"snippet\": \"A research lab blog post on an assistant that answers technicians' questions ...\"\n    }\n  ]\n}"
+ },
+ "isError": false
+}

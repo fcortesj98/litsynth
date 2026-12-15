@@ -48,10 +48,11 @@ class FulltextRoute(Protocol):
     async def fetch(self, ids: PaperIds) -> str: ...
 
 
-#: What a pool opens: search sources, full-text routes, or both.
-PoolKind = Literal["search", "fulltext"]
+#: What a pool opens: scholarly search sources, full-text routes, web search sources.
+PoolKind = Literal["search", "fulltext", "web"]
 SEARCH: tuple[PoolKind, ...] = ("search",)
 FULLTEXT: tuple[PoolKind, ...] = ("fulltext",)
+WEB: tuple[PoolKind, ...] = ("web",)
 
 
 class SourcePool(Protocol):

@@ -19,3 +19,6 @@ agents: {}
 #  llm_search:            # one short call per run, writes the search queries
 #    backend: ollama
 #    model: qwen3:8b
+#  web_research:          # one short call per run, writes the web queries
+#    backend: ollama
+#    model: qwen3:8b

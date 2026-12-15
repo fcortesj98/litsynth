@@ -138,3 +138,12 @@ async def test_cancellation_is_not_swallowed() -> None:
     pool = FakeSourcePool({"a": raising(asyncio.CancelledError())})
     with pytest.raises(asyncio.CancelledError):
         await run_searches(pool, ["q"], since=None, max_results=10)
+
+
+async def test_results_from_shadow_libraries_are_dropped() -> None:
+    shadow = Paper(title="A copy", url="https://sci-hub.se/10.5555/a.0", sources=("web",))
+    page = Paper(title="A page", url="https://example.org/a", sources=("web",))
+    pool = FakeSourcePool({"web": returning(page, shadow), "empty": returning()})
+    results = await run_searches(pool, ["rag"], since=None, max_results=10)
+    assert results.papers == (page,)
+    assert results.notes == ("web: 1 results from blocked sites dropped", "empty: no results")

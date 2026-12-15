@@ -3,7 +3,8 @@
 Each (source, query) pair runs in its own task under the source's total time limit, so a slow,
 failing or crashed source only loses its own results. A source runs at most its configured
 number of queries (``max_queries``, e.g. 1 for paid sources), always starting with the first,
-and its result limit is split across them. The search fails only if no source could be searched.
+and its result limit is split across them. Results linking to shadow libraries are dropped
+(`is_denied_url`). The search fails only if no source could be searched.
 """
 
 import asyncio
@@ -16,6 +17,7 @@ from datetime import date
 from litsynth.core.errors import SearchError, SourceError
 from litsynth.core.models import Paper
 from litsynth.sources.base import SourcePool, SourceQuery
+from litsynth.sources.safety import is_denied_url
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +64,16 @@ async def run_searches(
     failed: list[str] = []
     partial: list[str] = []
     empty: list[str] = []
+    blocked: list[str] = []
     for name, results in by_source.items():
         problems = [r for r in results if isinstance(r, str)]
-        found = [paper for r in results if not isinstance(r, str) for paper in r]
+        returned = [paper for r in results if not isinstance(r, str) for paper in r]
+        found = [paper for paper in returned if not is_denied_url(paper.url)]
         papers.extend(found)
+        if len(found) < len(returned):
+            blocked.append(
+                f"{name}: {len(returned) - len(found)} results from blocked sites dropped"
+            )
         if len(problems) == len(results):
             failed.append(_failure(name, problems))
         elif problems:
@@ -78,7 +86,7 @@ async def run_searches(
     if len(failed) == len(plan):
         reasons = "; ".join([*failed, *skipped]) or "no source is enabled"
         raise SearchError(f"no source could be searched ({reasons})")
-    return SearchResults(tuple(papers), (*failed, *partial, *skipped, *empty), texts)
+    return SearchResults(tuple(papers), (*failed, *partial, *skipped, *blocked, *empty), texts)
 
 
 def _queries_for(
