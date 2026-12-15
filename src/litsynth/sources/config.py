@@ -109,7 +109,9 @@ class SourceConfig(SourceSettings):
     server: str = Field(min_length=1)
     tool: str = Field(min_length=1)
     arguments: dict[str, Any] = Field(
-        description="Tool arguments; strings may use {text}, {limit}, {since}, {since_year}."
+        description=(
+            "Tool arguments; strings may use {text}, {text_terms}, {limit}, {since}, {since_year}."
+        )
     )
     id_type: IdType | None = Field(
         default=None, description="What kind of identifier the record's ID field holds."

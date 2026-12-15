@@ -1,6 +1,8 @@
 """Tool arguments from YAML templates.
 
-Search sources use ``{text}``, ``{limit}``, ``{since}`` and ``{since_year}``. A value that is
+Search sources use ``{text}``, ``{limit}``, ``{since}`` and ``{since_year}``, and
+``{text_terms}``: the query's keywords joined by ``AND``, for tools that would otherwise search
+the query as one exact phrase (`all_terms`). A value that is
 exactly ``"{limit}"`` becomes an integer. An argument whose template uses a ``since``
 placeholder is left out when the query has no date, so sources without a date filter need no
 special case.
@@ -14,12 +16,78 @@ from typing import Any
 
 from litsynth.sources.base import SourceQuery
 
-PLACEHOLDERS = frozenset({"text", "limit", "since", "since_year"})
+PLACEHOLDERS = frozenset({"text", "text_terms", "limit", "since", "since_year"})
 #: Identifier placeholders of full-text routes (fields of `PaperIds`).
 ID_PLACEHOLDERS = frozenset({"doi", "arxiv", "pmid", "pmcid", "s2", "openalex"})
 ROUTE_PLACEHOLDERS = ID_PLACEHOLDERS | {"save_path"}
 _DATED = frozenset({"since", "since_year"})
 _FORMATTER = string.Formatter()
+
+#: Words left out of `all_terms`: search engines drop them, so requiring them matches nothing
+#: (Lucene's English stop words, plus question words).
+STOPWORDS = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "but",
+        "by",
+        "for",
+        "if",
+        "in",
+        "into",
+        "is",
+        "it",
+        "no",
+        "not",
+        "of",
+        "on",
+        "or",
+        "such",
+        "that",
+        "the",
+        "their",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "to",
+        "was",
+        "will",
+        "with",
+        "how",
+        "what",
+        "which",
+        "who",
+        "why",
+        "when",
+        "where",
+    ]
+)
+_OPERATORS = frozenset({"and", "or", "not", "andnot"})
+_STRIP = "\"'()[]{},;:.?!"
+
+
+def all_terms(text: str) -> str:
+    """``text``'s keywords joined by `` AND ``, so every one is required but not as a phrase.
+
+    Stop words, Boolean operators and stray punctuation are dropped, and repeated words kept
+    once. A query of stop words only is returned as it is.
+    """
+    terms: list[str] = []
+    seen: set[str] = set()
+    for word in text.split():
+        term = word.strip(_STRIP)
+        key = term.casefold()
+        if term and key not in STOPWORDS and key not in _OPERATORS and key not in seen:
+            seen.add(key)
+            terms.append(term)
+    return " AND ".join(terms) or " ".join(text.split())
 
 
 def placeholders(template: Any) -> Iterator[str]:
@@ -57,6 +125,7 @@ def render(template: Any, query: SourceQuery) -> Any:
         return query.limit
     return template.format(
         text=query.text,
+        text_terms=all_terms(query.text),
         limit=query.limit,
         since=query.since.isoformat() if query.since else "",
         since_year=query.since.year if query.since else "",

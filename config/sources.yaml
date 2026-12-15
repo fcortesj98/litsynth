@@ -71,8 +71,8 @@ servers:
       SPRINGER_NATURE_API_KEY: SPRINGER_NATURE_API_KEY
     enabled_if_env: [SPRINGER_NATURE_API_KEY]
 
-# Placeholders in arguments: {text}, {limit}, {since}, {since_year}. An argument that uses a
-# date placeholder is left out when the run has no --since.
+# Placeholders in arguments: {text}, {text_terms} (its keywords joined by AND), {limit}, {since},
+# {since_year}. An argument that uses a date placeholder is left out when the run has no --since.
 sources:
   openalex:
     server: paper_search
@@ -89,7 +89,9 @@ sources:
   arxiv:
     server: paper_search
     tool: search_arxiv
-    arguments: {query: "{text}", max_results: "{limit}"}
+    # {text_terms}: words joined by AND. With plain {text} the server quotes the whole query, so
+    # arXiv looks for that exact phrase and multi-word queries find almost nothing.
+    arguments: {query: "{text_terms}", max_results: "{limit}"}
     id_type: arxiv
     rate_per_second: 0.33     # arXiv asks for at most one request every 3 seconds
   semantic_scholar:
