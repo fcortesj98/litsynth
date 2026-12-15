@@ -16,3 +16,6 @@ agents: {}
 #  screening:
 #    backend: ollama
 #    model: qwen3:8b
+#  llm_search:            # one short call per run, writes the search queries
+#    backend: ollama
+#    model: qwen3:8b

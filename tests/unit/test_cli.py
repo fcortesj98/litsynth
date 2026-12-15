@@ -41,7 +41,7 @@ def isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     shutil.copytree(REPO_CONFIG, STUB_CONFIG)
     pipeline = STUB_CONFIG / "pipeline.yaml"
     text = pipeline.read_text(encoding="utf-8")
-    text = re.sub(r"search: basic_search", "search: stub_search", text)
+    text = re.sub(r"search: llm_search", "search: stub_search", text)
     pipeline.write_text(re.sub(r"retrieve: mcp_retrieve", "retrieve: stub_retrieve", text))
 
 

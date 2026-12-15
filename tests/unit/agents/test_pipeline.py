@@ -4,6 +4,7 @@ import pytest
 
 from litsynth.agents.base import BaseAgent
 from litsynth.agents.basic_search import BasicSearch
+from litsynth.agents.llm_search import LlmSearch
 from litsynth.agents.mcp_retrieve import McpRetrieve
 from litsynth.agents.pipeline import PipelineConfig, ScreeningSettings, check_pipeline
 from litsynth.agents.registry import AgentRegistry, AgentsConfig
@@ -23,11 +24,11 @@ def registry() -> AgentRegistry:
 
 def test_repository_pipeline_config_searches_real_sources(registry: AgentRegistry) -> None:
     config = PipelineConfig.load(REPO_CONFIG / "pipeline.yaml")
-    assert config.stages == STUB_STAGES | {"search": "basic_search", "retrieve": "mcp_retrieve"}
+    assert config.stages == STUB_STAGES | {"search": "llm_search", "retrieve": "mcp_retrieve"}
     assert config.screening == ScreeningSettings()
     resolved = check_pipeline(config, registry)
     assert list(resolved) == [s.name for s in STAGES]
-    assert resolved["search"] == (BasicSearch,)
+    assert resolved["search"] == (LlmSearch,)
     assert resolved["retrieve"] == (McpRetrieve,)
 
 

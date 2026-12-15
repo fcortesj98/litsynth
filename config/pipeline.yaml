@@ -6,7 +6,7 @@
 # offline: set ``search: stub_search``. ``search`` may list several agents, run together and
 # merged, e.g. ``search: [llm_search, web_research]``.
 stages:
-  search: basic_search        # real sources from config/sources.yaml
+  search: llm_search          # LLM-written queries on the sources in config/sources.yaml
   screen: stub_screen
   retrieve: mcp_retrieve      # full-text routes from config/sources.yaml
   extract: stub_extract
