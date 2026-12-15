@@ -4,7 +4,7 @@ import pytest
 
 from litsynth.sources import SourceQuery
 from litsynth.sources.safety import is_denied
-from litsynth.sources.templates import placeholders, render
+from litsynth.sources.templates import all_terms, placeholders, render
 
 
 @pytest.mark.parametrize(
@@ -69,3 +69,37 @@ def test_render_without_a_date_drops_dated_arguments() -> None:
 def test_placeholders() -> None:
     assert set(placeholders(TEMPLATE)) == {"text", "limit", "since", "since_year"}
     assert list(placeholders(3)) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "retrieval-augmented generation for industrial maintenance",
+            "retrieval-augmented AND generation AND industrial AND maintenance",
+        ),
+        ('"RAG" (predictive) maintenance, RAG?', "RAG AND predictive AND maintenance"),
+        ("RAG AND maintenance OR repair", "RAG AND maintenance AND repair"),
+        ("How is RAG used in maintenance?", "RAG AND used AND maintenance"),
+        ("transformers", "transformers"),
+        ("the  of", "the of"),
+    ],
+    ids=[
+        "stopword",
+        "punctuation-and-repeats",
+        "operators",
+        "question",
+        "one-word",
+        "only-stopwords",
+    ],
+)
+def test_all_terms(text: str, expected: str) -> None:
+    assert all_terms(text) == expected
+
+
+def test_render_text_terms() -> None:
+    query = SourceQuery(text="RAG for maintenance", limit=5)
+    assert render({"query": "{text_terms}", "raw": "{text}"}, query) == {
+        "query": "RAG AND maintenance",
+        "raw": "RAG for maintenance",
+    }
