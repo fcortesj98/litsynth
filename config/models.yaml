@@ -13,7 +13,7 @@ default:
 
 # Per-agent overrides; unset fields inherit from `default`.
 agents: {}
-#  screening:
+#  llm_screen:            # one call per batch: the most calls of a run
 #    backend: ollama
 #    model: qwen3:8b
 #  llm_search:            # one short call per run, writes the search queries

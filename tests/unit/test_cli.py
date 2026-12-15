@@ -42,6 +42,7 @@ def isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     pipeline = STUB_CONFIG / "pipeline.yaml"
     text = pipeline.read_text(encoding="utf-8")
     text = re.sub(r"search: \[llm_search, web_research\]", "search: stub_search", text)
+    text = re.sub(r"screen: llm_screen", "screen: stub_screen", text)
     pipeline.write_text(re.sub(r"retrieve: mcp_retrieve", "retrieve: stub_retrieve", text))
 
 

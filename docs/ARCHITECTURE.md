@@ -25,7 +25,7 @@ re-run on a schedule and report only what is new.
 - Obtaining full text through unauthorized routes (e.g. Sci-Hub). These are always disabled.
 - Replacing a reference manager. litsynth can read a local Zotero library but does not manage one.
 
-## 2. Pipeline overview — *current (Phase 3), with stub agents*
+## 2. Pipeline overview — *current: real search, screening and retrieval agents; later stages stubbed*
 
 ```mermaid
 flowchart LR
@@ -50,7 +50,8 @@ Each stage has typed input and output models (`litsynth.agents.stages`), and
 Deduplication, the pre-filter, batching and screening decisions are plain Python. Screening
 follows the 0–5 [screening method](screening-method.md) ([ADR 0008](adr/0008-screening-method.md)):
 the model scores, the code derives each paper's status. Full text is fetched only for papers
-scored 3 or more.
+scored 3 or more. The `llm_screen` agent asks the model, one batch per call, with the same
+cached system prompt on both passes ([ADR 0014](adr/0014-llm-screening.md)).
 
 ## 3. Package layout — *current (Phases 1–3); later packages planned*
 

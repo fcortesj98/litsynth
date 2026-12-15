@@ -7,9 +7,7 @@ endpoint, on Ollama and with fake chat models in tests. Whatever the model says,
 less than the basic one, and sources limited to one query (``max_queries: 1``) use it.
 """
 
-import json
 import logging
-import re
 
 from langchain_core.language_models import BaseChatModel
 from pydantic import BaseModel, ValidationError
@@ -17,6 +15,7 @@ from pydantic import BaseModel, ValidationError
 from litsynth.agents.basic_search import build_query
 from litsynth.agents.search_runner import unique_queries
 from litsynth.core.models import ResearchBrief
+from litsynth.llm.answers import json_object
 from litsynth.llm.prompts import build_messages
 
 logger = logging.getLogger(__name__)
@@ -25,8 +24,6 @@ logger = logging.getLogger(__name__)
 MAX_QUERIES = 5
 #: Longer queries are dropped: sources expect a few keywords.
 MAX_QUERY_CHARS = 150
-
-_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 
 
 class QueryPlan(BaseModel):
@@ -53,13 +50,10 @@ def brief_text(brief: ResearchBrief) -> str:
 
 def parse_query_plan(content: str) -> QueryPlan:
     """The JSON object in ``content``, allowing code fences or text around it."""
-    text = _FENCE.sub("", content.strip())
-    start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end < start:
-        raise ValueError("no JSON object in the answer")
+    data = json_object(content)
     try:
-        return QueryPlan.model_validate(json.loads(text[start : end + 1]))
-    except (json.JSONDecodeError, ValidationError) as error:
+        return QueryPlan.model_validate(data)
+    except ValidationError as error:
         raise ValueError(f"invalid query list ({error})") from error
 
 

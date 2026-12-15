@@ -54,7 +54,7 @@ def test_parse_query_plan(content: str) -> None:
         ("no json here", "no JSON object"),
         ('{"queries": [', "no JSON object"),
         ('{"queries": "a b"}', "invalid query list"),
-        ("{not json}", "invalid query list"),
+        ("{not json}", "invalid JSON"),
     ],
 )
 def test_parse_query_plan_failures(content: str, message: str) -> None:
