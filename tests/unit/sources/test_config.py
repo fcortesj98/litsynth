@@ -116,3 +116,24 @@ def test_source_query_validates() -> None:
         SourceQuery(text=" ")
     with pytest.raises(ValidationError):
         SourceQuery(text="rag", limit=0)
+
+
+def test_shipped_web_sources() -> None:
+    config = SourcesConfig.load(CONFIG)
+    assert list(config.enabled_web) == ["tavily", "google_web"]
+    assert not set(config.enabled_web) & set(config.enabled)
+    assert config.servers["litsynth_web"].missing_env({}) == ["TAVILY_API_KEY"]
+    assert config.web["google_web"].max_queries == 1
+
+
+def test_web_sources_are_checked(tmp_path: Path) -> None:
+    servers = {"s": SERVER, "off": {**SERVER, "enabled": False}}
+    config = load(
+        tmp_path, {"servers": servers, "web": {"w": SOURCE, "x": {**SOURCE, "server": "off"}}}
+    )
+    assert list(config.enabled_web) == ["w"]
+    assert config.enabled == {}
+    with pytest.raises(SourceConfigError, match="unknown server"):
+        load(tmp_path, {"servers": servers, "web": {"w": {**SOURCE, "server": "missing"}}})
+    with pytest.raises(SourceConfigError, match="both `sources` and `web`"):
+        load(tmp_path, {"servers": servers, "sources": {"w": SOURCE}, "web": {"w": SOURCE}})

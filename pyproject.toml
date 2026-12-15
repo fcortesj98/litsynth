@@ -30,11 +30,13 @@ classifiers = [
 [project.scripts]
 litsynth = "litsynth.cli:app"
 litsynth-tdm = "litsynth.mcp_servers.publisher_tdm:main"
+litsynth-web = "litsynth.mcp_servers.web_search:main"
 
 # Built-in agents. Third-party packages register theirs the same way (ADR 0004).
 [project.entry-points."litsynth.agents"]
 basic_search = "litsynth.agents.basic_search:BasicSearch"
 llm_search = "litsynth.agents.llm_search:LlmSearch"
+web_research = "litsynth.agents.web_research:WebResearch"
 mcp_retrieve = "litsynth.agents.mcp_retrieve:McpRetrieve"
 stub_search = "litsynth.agents.stubs:StubSearch"
 stub_screen = "litsynth.agents.stubs:StubScreen"

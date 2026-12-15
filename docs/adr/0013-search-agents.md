@@ -31,6 +31,14 @@ separately, web research for grey literature.
   One failing agent becomes a note; the stage fails only if all fail.
 - **Queries are recorded** in the run state, printed by the CLI and listed in the report, so a
   review can be reproduced.
+- **Web research is a separate agent on separate sources.** `web:` in `config/sources.yaml` has
+  the same schema as `sources:` but opens only for the `web` pool kind, so web pages never
+  enter the scholarly agents' searches. Tavily goes through a small litsynth server
+  (`litsynth-web`) because Tavily's own MCP server returns formatted text, not records. Google
+  web reuses the SerpApi server, limited to one paid search per run.
+- **Shadow-library results are dropped.** Web search can return links to Sci-Hub, LibGen and
+  similar mirrors; a host deny-list next to the tool deny-list removes them for every source,
+  and configuration cannot turn it off.
 
 ## Consequences
 
@@ -38,3 +46,5 @@ separately, web research for grey literature.
   apply as before.
 - Query quality depends on the model; the base query keeps a floor under it.
 - `basic_search` remains available, e.g. offline or without an LLM.
+- Web results are low-confidence sources: screening decides whether any is worth keeping.
+- Tavily's free plan has a monthly allowance; 3 searches per run keep well inside it.

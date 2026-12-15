@@ -22,6 +22,7 @@ from litsynth.sources import (
     SourcesConfig,
     UnavailableSource,
 )
+from litsynth.sources.base import SEARCH, WEB, PoolKind
 from litsynth.sources.calls import TRANSIENT_ERROR, error_summary
 from litsynth.sources.mcp import load_environment, server_env
 
@@ -382,3 +383,26 @@ async def test_servers_that_fail_while_stopping_do_not_fail_the_run(
     async with pool:
         assert await pool.sources["a"].search(SourceQuery(text="rag"))
     assert "did not stop cleanly" in caplog.text
+
+
+def web_config() -> SourcesConfig:
+    spec = {"server": "fake", "tool": "search_fake", "arguments": {"query": "{text}"}}
+    return SourcesConfig.model_validate(
+        {
+            "servers": {"fake": {"command": "x"}},
+            "sources": {"scholarly": spec},
+            "web": {"page": {**spec, "total_timeout_seconds": 30, "max_queries": 2}},
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("kinds", "opened"),
+    [(SEARCH, ["scholarly"]), (WEB, ["page"]), ((*SEARCH, *WEB), ["scholarly", "page"])],
+)
+async def test_web_sources_open_only_for_the_web_kind(
+    kinds: tuple[PoolKind, ...], opened: list[str]
+) -> None:
+    async with McpSourcePool(web_config(), kinds=kinds, environ={}, open_session=opener()) as pool:
+        assert list(pool.sources) == opened
+        assert (pool.total_timeout("page"), pool.max_queries("page")) == (30.0, 2)

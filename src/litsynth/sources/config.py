@@ -208,21 +208,36 @@ class SourcesConfig(_Model):
     fulltext: dict[str, RouteConfig] = Field(
         default_factory=dict, description="Full-text routes, tried in this order."
     )
+    web: dict[str, SourceConfig] = Field(
+        default_factory=dict, description="Web search sources, used by web research agents."
+    )
 
     @model_validator(mode="after")
     def _check_servers(self) -> Self:
-        for kind, entries in (("source", self.sources), ("route", self.fulltext)):
+        kinds = (("source", self.sources), ("route", self.fulltext), ("web source", self.web))
+        for kind, entries in kinds:
             for name, entry in entries.items():
                 if entry.server not in self.servers:
                     raise ValueError(f"{kind} {name!r} names unknown server {entry.server!r}")
+        shared = sorted(set(self.sources) & set(self.web))
+        if shared:
+            raise ValueError(f"names used in both `sources` and `web`: {shared}")
         return self
 
     @property
     def enabled(self) -> dict[str, SourceConfig]:
         """Sources that are enabled, on a server that is enabled."""
+        return self._enabled(self.sources)
+
+    @property
+    def enabled_web(self) -> dict[str, SourceConfig]:
+        """Web sources that are enabled, on a server that is enabled."""
+        return self._enabled(self.web)
+
+    def _enabled(self, entries: dict[str, SourceConfig]) -> dict[str, SourceConfig]:
         return {
             name: source
-            for name, source in self.sources.items()
+            for name, source in entries.items()
             if source.enabled and self.servers[source.server].enabled
         }
 

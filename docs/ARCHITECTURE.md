@@ -171,6 +171,10 @@ See [ADR 0009](adr/0009-source-layer.md) and [ADR 0010](adr/0010-mcp-first-sourc
 - The `llm_search` agent (the default) makes one LLM call that writes up to 4 more keyword
   queries from the brief, answered as JSON and checked in plain Python; the base query always
   comes first ([ADR 0013](adr/0013-search-agents.md)).
+- The `web_research` agent does the same for grey literature on the `web:` sources (Tavily
+  through the `litsynth-web` server, Google web through SerpApi), opened as a separate pool
+  kind (`WEB`) so scholarly and web sources never mix. Results are `web_page`s. Any result on
+  a shadow library's host is dropped (`is_denied_url`), for every source.
 - The `search` stage may list several agents in `config/pipeline.yaml`
   (`search: [a, b]`). They run together as a `SearchGroup`: results are concatenated and
   deduplicated by the next node, one failing agent becomes a note, and the stage fails only if

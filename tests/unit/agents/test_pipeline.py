@@ -10,6 +10,7 @@ from litsynth.agents.pipeline import PipelineConfig, ScreeningSettings, check_pi
 from litsynth.agents.registry import AgentRegistry, AgentsConfig
 from litsynth.agents.stages import STAGES, SearchInput, SearchOutput
 from litsynth.agents.stubs import StubSearch
+from litsynth.agents.web_research import WebResearch
 from litsynth.core.errors import PipelineConfigError
 from litsynth.testing.agents import EchoAgent
 
@@ -24,11 +25,14 @@ def registry() -> AgentRegistry:
 
 def test_repository_pipeline_config_searches_real_sources(registry: AgentRegistry) -> None:
     config = PipelineConfig.load(REPO_CONFIG / "pipeline.yaml")
-    assert config.stages == STUB_STAGES | {"search": "llm_search", "retrieve": "mcp_retrieve"}
+    assert config.stages == STUB_STAGES | {
+        "search": ("llm_search", "web_research"),
+        "retrieve": "mcp_retrieve",
+    }
     assert config.screening == ScreeningSettings()
     resolved = check_pipeline(config, registry)
     assert list(resolved) == [s.name for s in STAGES]
-    assert resolved["search"] == (LlmSearch,)
+    assert resolved["search"] == (LlmSearch, WebResearch)
     assert resolved["retrieve"] == (McpRetrieve,)
 
 

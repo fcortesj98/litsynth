@@ -71,6 +71,15 @@ servers:
       SPRINGER_NATURE_API_KEY: SPRINGER_NATURE_API_KEY
     enabled_if_env: [SPRINGER_NATURE_API_KEY]
 
+  # litsynth's own web search server (src/litsynth/mcp_servers/web_search): Tavily's search API,
+  # returned as records. Started only when TAVILY_API_KEY is set.
+  litsynth_web:
+    command: litsynth-web
+    env:
+      LITSYNTH_CONTACT_EMAIL: LITSYNTH_CONTACT_EMAIL
+      TAVILY_API_KEY: TAVILY_API_KEY
+    enabled_if_env: [TAVILY_API_KEY]
+
 # Placeholders in arguments: {text}, {text_terms} (its keywords joined by AND), {limit}, {since},
 # {since_year}. An argument that uses a date placeholder is left out when the run has no --since.
 sources:
@@ -147,6 +156,29 @@ sources:
       authors: publication_info.authors
       year: publication_info.summary
       citation_count: inline_links.cited_by.total
+    rate_per_second: 1
+
+# Web search sources, for grey literature (reports, standards, theses, lab blogs). Used only by
+# web research agents (pool kind "web"), never by the scholarly search. Same fields as `sources`.
+web:
+  tavily:
+    server: litsynth_web
+    tool: tavily_search
+    arguments: {query: "{text}", max_results: "{limit}", start_date: "{since}"}
+    max_limit: 20
+    max_queries: 3            # free plan: a monthly allowance of searches
+    fields: {abstract: content}
+    rate_per_second: 1
+  google_web:                 # Google web results through SerpApi (paid per search)
+    server: serpapi
+    tool: search
+    arguments:
+      params: {engine: google, q: "{text}", num: "{limit}", tbs: "cdr:1,cd_min:1/1/{since_year}"}
+      mode: compact
+    max_limit: 10
+    max_queries: 1            # one SerpApi search per run
+    results_path: organic_results
+    fields: {abstract: snippet}
     rate_per_second: 1
 
 # Full-text routes, tried in this order for each shortlisted paper until one returns the text
