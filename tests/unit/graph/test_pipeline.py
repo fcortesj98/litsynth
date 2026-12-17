@@ -1,6 +1,8 @@
 """The pipeline graph, end to end with stub and fake agents (no network, no real LLM)."""
 
+import json
 import shutil
+from collections import Counter
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -126,10 +128,10 @@ class FullTextRejectingScreen(StubScreen):
         )
 
 
-class LLMScreen(StubScreen):
+class FakeLlmScreen(StubScreen):
     """Calls its LLM once per batch, then judges like the stub."""
 
-    name = "llm_screen"
+    name = "fake_llm_screen"
     needs_llm = True
 
     async def run(self, data: ScreenInput) -> ScreenOutput:
@@ -304,10 +306,10 @@ async def test_budget_stop_keeps_partial_results(
         return ResolvedModel(llm, spec, "fake-model", PRICED)
 
     monkeypatch.setattr("litsynth.graph.runner.build_chat_model", fake_build)
-    config = config_dir(tmp_path, {"abstract_batch_size": 1}, screen="llm_screen")
+    config = config_dir(tmp_path, {"abstract_batch_size": 1}, screen="fake_llm_screen")
     settings = Settings(_env_file=None, run_cost_cap_usd=Decimal("0.001"))
     result = await run_pipeline(
-        BRIEF, settings=settings, config_dir=config, registry=registry_with(LLMScreen)
+        BRIEF, settings=settings, config_dir=config, registry=registry_with(FakeLlmScreen)
     )
 
     assert result.stopped is not None
@@ -318,7 +320,7 @@ async def test_budget_stop_keeps_partial_results(
     assert decisions["doi:10.5555/litsynth.0001"].status == "shortlisted"  # first batch kept
     assert len(decisions) == 2  # nothing after the refused batch
     assert result.state.report is None
-    assert result.usage.agents["llm_screen"].calls == 1
+    assert result.usage.agents["fake_llm_screen"].calls == 1
     assert result.usage.total.cost_usd == Decimal("0.002")
 
 
@@ -364,3 +366,61 @@ async def test_a_stop_in_the_first_node_ends_the_run() -> None:
     assert final.stopped.node == "search"
     assert (final.candidates, final.papers, final.report) == ((), (), None)
     assert NODE_ORDER[0] == "search"
+
+
+async def test_llm_screen_statuses_come_from_the_rules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real `llm_screen` agent with scripted answers: one abstract batch, one full batch."""
+    yes = {
+        "central_subject": "yes",
+        "research_document": "yes",
+        "verifiable_contribution": "yes",
+        "domain_match": "yes",
+    }
+
+    def decision(label: str, relevance: int, **conditions: str) -> dict[str, Any]:
+        return {
+            "key": label,
+            "type": "paper",
+            "subjects": ["rag"],
+            "relevance": relevance,
+            "conditions": yes | conditions,
+            "reason": "Scripted.",
+        }
+
+    abstract = [
+        decision("D1", 5),
+        decision("D2", 4),
+        decision("D3", 3),
+        decision("D4", 2),
+        decision("D5", 1),
+        decision("D6", 3, central_subject="unclear"),
+        decision("D7", 4, domain_match="no"),
+    ]
+    full = [decision("D1", 5), decision("D2", 4), decision("D3", 1)]
+    answers = [json.dumps({"decisions": abstract}), json.dumps({"decisions": full})]
+    llm = fake_chat_model(answers, usage=token_usage(100, 50))
+
+    def fake_build(spec: ModelSpec, settings: Settings) -> ResolvedModel:
+        return ResolvedModel(llm, spec, "fake-model", PRICED)
+
+    monkeypatch.setattr("litsynth.graph.runner.build_chat_model", fake_build)
+    config = config_dir(
+        tmp_path,
+        {"abstract_batch_size": 7, "full_batch_size": 3},
+        search="many_search",
+        screen="llm_screen",
+    )
+    result = await run_pipeline(
+        BRIEF, settings=SETTINGS, config_dir=config, registry=registry_with(ManySearch)
+    )
+
+    statuses = Counter(d.status for d in result.state.decisions.values())
+    assert statuses == {"accepted": 2, "ambiguous": 2, "rejected": 3}
+    overrides = {o for d in result.state.decisions.values() for o in d.overrides}
+    assert overrides == {
+        "centrality of the subject is unclear",
+        "condition not met: domain_match",
+    }
+    assert result.usage.agents["llm_screen"].calls == 2

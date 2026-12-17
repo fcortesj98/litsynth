@@ -3,11 +3,11 @@
 # Every stage needs an agent that takes the stage's input model and returns its output model
 # (see docs/adr/0007-pipeline-stages.md). The stub_* agents are deterministic placeholders
 # with no LLM; later phases replace them one line at a time. ``stub_search`` still works
-# offline: set ``search: stub_search``. ``search`` may list several agents, run together and
+# offline: set ``search: stub_search`` and ``screen: stub_screen``. ``search`` may list several agents, run together and
 # merged, e.g. ``search: [llm_search, web_research]``.
 stages:
   search: [llm_search, web_research]  # scholarly sources, plus web sources when a key is set
-  screen: stub_screen
+  screen: llm_screen          # the 0-5 screening method, scored by an LLM in batches
   retrieve: mcp_retrieve      # full-text routes from config/sources.yaml
   extract: stub_extract
   synthesize: stub_synthesize

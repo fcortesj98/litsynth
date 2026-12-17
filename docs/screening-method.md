@@ -8,6 +8,10 @@ type, subjects, the evidence conditions and a reason. It never returns a status 
 plain Python derives them from the score, the conditions, the metadata and the available
 text.
 
+**Implementation.** The `llm_screen` agent sends each batch to the model with this method as
+its system prompt; documents are labelled `D1`, `D2`... and full texts are cut to an excerpt
+([ADR 0014](adr/0014-llm-screening.md)).
+
 ## Score bands
 
 | Score | Meaning | Status |
