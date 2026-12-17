@@ -1,0 +1,33 @@
+{
+ "content": [
+  {
+   "type": "text",
+   "text": "[\n  {\n    \"title\": \"Domain-Adaptive LLM Framework for Industrial Equipment Maintenance: Integrating LoRA and Retrieval-Augmented Generation | Proceedings of the 5th International Conference on Computer, Artificial Intelligence and Control Engineering\",\n    \"url\": \"https://dl.acm.org/doi/10.1145/3804601.3804798\",\n    \"content\": \"# Domain-Adaptive LLM Framework for Industrial Equipment Maintenance: Integrating LoRA and Retrieval-Augmented Generation ## 1 ...\",\n    \"published_date\": \"Fri, 15 May 2026 00:00:00 GMT\",\n    \"score\": 0.791\n  },\n  {\n    \"title\": \"Using Retrieval-Augmented Generation to Power Context-Aware Maintenance AI - iMaintain\",\n    \"url\": \"https://imaintain.uk/using-retrieval-augmented-generation-to-power-context-aware-maintenance-ai\",\n    \"content\": \"# What is Retrieval-Augmented Generation? * You gather source information: maintenance logs, CMMS entries, technical ...\",\n    \"published_date\": \"Tue, 03 Mar 2026 04:59:09 GMT\",\n    \"score\": 0.759\n  },\n  {\n    \"title\": \"Utilizing Retrieval-Augmented Generation-Based LLM for Developing Maintenance Work Instructions for NTM Equipment\",\n    \"url\": \"https://www.csc.com.tw/csc_c/ts/ena/pdf/no37/pages/16-Utilizing%20Retrieval-Augmented%20Generation-based%20LLM%20for%20Developing%20Maintenance%20Work%20Instructions%20for%20NTM%20Equipment.pdf\",\n    \"content\": \"# Utilizing Retrieval-Augmented Generation-Based LLM for Developing Maintenance Work Instructions for NTM Equipment ## 2. ...\",\n    \"score\": 0.759\n  }\n]"
+  }
+ ],
+ "structuredContent": {
+  "result": [
+   {
+    "title": "Domain-Adaptive LLM Framework for Industrial Equipment Maintenance: Integrating LoRA and Retrieval-Augmented Generation | Proceedings of the 5th International Conference on Computer, Artificial Intelligence and Control Engineering",
+    "url": "https://dl.acm.org/doi/10.1145/3804601.3804798",
+    "content": "# Domain-Adaptive LLM Framework for Industrial Equipment Maintenance: Integrating LoRA and Retrieval-Augmented Generation ## 1 ...",
+    "published_date": "Fri, 15 May 2026 00:00:00 GMT",
+    "score": 0.791
+   },
+   {
+    "title": "Using Retrieval-Augmented Generation to Power Context-Aware Maintenance AI - iMaintain",
+    "url": "https://imaintain.uk/using-retrieval-augmented-generation-to-power-context-aware-maintenance-ai",
+    "content": "# What is Retrieval-Augmented Generation? * You gather source information: maintenance logs, CMMS entries, technical ...",
+    "published_date": "Tue, 03 Mar 2026 04:59:09 GMT",
+    "score": 0.759
+   },
+   {
+    "title": "Utilizing Retrieval-Augmented Generation-Based LLM for Developing Maintenance Work Instructions for NTM Equipment",
+    "url": "https://www.csc.com.tw/csc_c/ts/ena/pdf/no37/pages/16-Utilizing%20Retrieval-Augmented%20Generation-based%20LLM%20for%20Developing%20Maintenance%20Work%20Instructions%20for%20NTM%20Equipment.pdf",
+    "content": "# Utilizing Retrieval-Augmented Generation-Based LLM for Developing Maintenance Work Instructions for NTM Equipment ## 2. ...",
+    "score": 0.759
+   }
+  ]
+ },
+ "isError": false
+}
