@@ -262,3 +262,21 @@ def test_documented_google_web(fixture_text: Callable[..., str]) -> None:
     assert first.abstract is not None
     assert first.abstract.startswith("This white paper")
     assert (second.year, second.authors) == (None, ())
+
+
+def test_recorded_tavily_search(fixture_text: Callable[..., str]) -> None:
+    """Tavily's RFC 2822 ``published_date`` gives the year; a result without one has none."""
+    data = json.loads(fixture_text("sources", "litsynth_web", "tavily_search.json"))
+    records = extract_records(CallToolResult.model_validate(data))
+    papers = parse_records(records, source="tavily", fields={"abstract": "content"})
+    assert [p.year for p in papers] == [2026, 2026, None]
+    assert papers[0].url == "https://dl.acm.org/doi/10.1145/3804601.3804798"
+    assert papers[0].abstract is not None
+
+
+@pytest.mark.parametrize("date", ["3 days ago", "2 months ago", "1 week ago"])
+def test_relative_web_date_gives_no_year(date: str) -> None:
+    """A relative date ("3 days ago") holds no year; it is never turned into one."""
+    paper = parse_record({"title": "T", "date": date}, source="google_web")
+    assert paper is not None
+    assert paper.year is None
