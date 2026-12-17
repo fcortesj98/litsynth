@@ -85,6 +85,7 @@ async def test_results_as_records() -> None:
         "topic": "general",
         "include_answer": False,
         "include_raw_content": False,
+        "include_published_date": True,
         "start_date": "2023-01-01",
     }
 

@@ -2,9 +2,10 @@
 
 Tavily's own MCP server returns its results as formatted text, which the generic parser cannot
 read. This one calls Tavily's search API and returns the results as records (title, url,
-content, published_date, score), which it can. Started only when ``TAVILY_API_KEY`` is set
-(``enabled_if_env`` in ``config/sources.yaml``); the key goes in a header and is redacted from
-error messages.
+content, published_date, score), which it can. It asks for ``published_date``, which Tavily
+sends for general searches only on request, so that results have a year. Started only when
+``TAVILY_API_KEY`` is set (``enabled_if_env`` in ``config/sources.yaml``); the key goes in a
+header and is redacted from error messages.
 """
 
 import os
@@ -46,6 +47,8 @@ def build_server(http: SourceHttp, api_key: str | None) -> FastMCP:
             "topic": "general",
             "include_answer": False,
             "include_raw_content": False,
+            # Off by default for topic "general": without it no result has a date (year).
+            "include_published_date": True,
         }
         if start_date:
             body["start_date"] = start_date
