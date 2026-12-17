@@ -17,6 +17,10 @@ recording needs a paid API key.
 `serpapi/documented_google_web.json` is built the same way from SerpApi's documented Google
 web (`organic_results`) shape.
 
+`litsynth_web/tavily_search.json` is a recording of litsynth's own web server
+(`src/litsynth/mcp_servers/web_search`) on a generic query, trimmed to three results with the
+page text cut short: two with Tavily's `published_date`, one without.
+
 `fulltext/` holds full-text tool results recorded on open-access papers, with the article text
 replaced by synthetic paragraphs and session data removed, so no publisher content is
 committed. `get_fulltext_doi_no_body.json` is an answer with links but no text.
