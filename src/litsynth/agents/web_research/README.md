@@ -31,7 +31,7 @@ With neither key set, the agent fails with a note and the scholarly search carri
 
 ## Results
 
-- Title, URL, the snippet as abstract, and the year when the page gives a date.
+- Title (without a known site's name, such as "Frontiers |"), URL, the snippet as abstract, and the year when the page gives a date.
 - `publication_type` is `web_page` unless the source gives one, so screening treats them as
   low-confidence sources.
 - Results on shadow libraries (Sci-Hub, LibGen, Z-Library, Anna's Archive and mirrors) are

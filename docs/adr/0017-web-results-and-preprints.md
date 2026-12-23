@@ -29,7 +29,8 @@ When a web result did merge with a paper, the paper could be labelled "web page"
   ChemRxiv or Research Square), different DOI, OpenAlex and Semantic Scholar identifiers no longer
   block the title rule. Different arXiv, PubMed and PMC identifiers still do.
 - **Merging.** Published DOIs rank above preprint DOIs, and web results come last. A web result
-  gives the type or the abstract only if no scholarly record is in the group.
+  gives the type only if no scholarly record is in the group, and the abstract only if no
+  scholarly record has one.
 
 ## Consequences
 
