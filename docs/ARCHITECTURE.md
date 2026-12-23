@@ -65,6 +65,7 @@ cached system prompt on both passes ([ADR 0014](adr/0014-llm-screening.md)).
 | `litsynth.graph` | LangGraph state, nodes, wiring and the run entry point (checkpointing in Phase 11) | 3, 11 |
 | `litsynth.sources` | `Source` interface, MCP-backed sources and their config, generic result parser, HTTP access | 4 |
 | `litsynth.parsing` | Full texts to text with sections and pages: PDF parser interface, tagged text | 8 |
+| `litsynth.retrieval` | Full texts to passages, local embeddings, and the fused passage search | 8 |
 | `litsynth.mcp_servers` | Custom FastMCP servers (the publisher TDM server, `litsynth-tdm`) | 5 |
 | `litsynth.storage` | SQLite paper registry and the vector store interface | 1, 8 |
 | `litsynth.output` | Report rendering (Markdown now; BibTeX, PDF and docx in Phase 12) | 3, 12 |
@@ -215,7 +216,7 @@ See [ADR 0011](adr/0011-fulltext-routes.md).
   server, `litsynth-tdm`, one process per publisher, started only when its key is set and routed
   by DOI prefix ([ADR 0012](adr/0012-publisher-tdm-server.md)).
 
-## 9. Storage — *registry current (Phase 1); vector store planned (Phase 8)*
+## 9. Storage — *current*
 
 - **Paper registry** (`litsynth.storage.registry.PaperRegistry`, SQLite): every paper seen across
   runs, with a durable `paper_id`, its canonical identifiers, merged metadata, and the run that
@@ -226,7 +227,16 @@ See [ADR 0011](adr/0011-fulltext-routes.md).
 - **Memory of earlier runs** (`litsynth.storage.memory.BriefMemory`): the registry also keeps the
   screening decision of each paper per brief, and the queries each search agent ran. A later run on
   the same brief judges only new papers, still lists the earlier ones, and searches with new queries ([ADR 0018](adr/0018-memory-of-earlier-runs.md)).
-- **Vector store**: behind an interface, so the backend can change without touching agents.
+- **Full texts** are kept in the registry with their sections, pages, route and date, one per paper
+  for all briefs, so none is downloaded twice. `litsynth texts` lists and deletes them
+  ([ADR 0020](adr/0020-saved-full-texts.md)).
+- **Passage index** (`litsynth.storage.passages.PassageStore`, LanceDB in `data/passages`): the full
+  texts split into passages, with a vector and metadata for each. It is built from the registry
+  and follows it: `PassageIndex.sync` adds new texts and removes deleted ones
+  ([ADR 0021](adr/0021-passage-search.md)).
+- **Passage search** (`litsynth.retrieval`): three rankings, by meaning (vectors from a local
+  sentence-transformers model), keywords and metadata, combined with reciprocal rank fusion.
+  `litsynth find "..."` uses it. No LLM, no hosted service. Settings are in `config/retrieval.yaml`.
 
 ## 10. Configuration and secrets — *current*
 

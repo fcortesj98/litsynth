@@ -1,0 +1,23 @@
+# How full texts are split into passages, turned into vectors and searched (ADR 0021).
+# Changing `embedding` or `passages` rebuilds the index at the next search. No LLM is used.
+
+# A sentence-transformers model from Hugging Face, or a local folder. It runs on this computer and
+# is downloaded once. Passages plus their titles must fit in what the model reads (512 tokens here).
+embedding:
+  model: BAAI/bge-small-en-v1.5  # MIT license
+  revision: 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
+  query_prefix: "Represent this sentence for searching relevant passages: "
+  batch_size: 32
+
+# Sizes in tokens of the model above. A passage never crosses two sections.
+passages:
+  max_tokens: 350
+  overlap_tokens: 50
+
+# Each ranking proposes `candidates` passages, and their places are combined (reciprocal rank
+# fusion). `metadata` compares the query with title, section, authors, venue and year.
+search:
+  candidates: 50
+  rank_constant: 60
+  weights: {meaning: 1.0, keywords: 1.0, metadata: 0.25}
+  hnsw_above: 50000  # exact search below this number of passages

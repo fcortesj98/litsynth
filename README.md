@@ -36,6 +36,8 @@ uv sync
 cp config/brief.example.yaml config/brief.yaml   # then edit it: question, subject, domain, since
 uv run litsynth run --out report.md
 uv run litsynth agents           # enabled agents and the agent for each pipeline stage
+uv run litsynth texts            # full texts saved by earlier runs; --delete removes them
+uv run litsynth find "how to detect bearing faults"   # passages in the saved full texts
 ```
 
 | Command | Brief used |
@@ -51,6 +53,16 @@ Runs on the same brief add up: each one searches with new queries, papers alread
 decision, and the report lists the new papers first, then those of earlier runs. All this is saved
 in `data/registry.sqlite3`. If any field of the brief changes, the next run starts from zero. Use
 `--fresh` to judge papers again for the same brief, for example after changing the screening model.
+
+Full texts are saved there too, so no run downloads one twice. Check that your publisher agreements
+allow local copies. `litsynth texts` shows what each route saved, and
+`litsynth texts --route elsevier_tdm --delete` deletes the texts of one route.
+
+`litsynth find` searches the saved texts by meaning, keywords and metadata, and prints the best
+passages with their paper, section and page. `--paper`, `--since` and `--kind` (e.g. `methods`)
+narrow it down. It runs on your computer without an LLM. The first search downloads the embedding
+model of `config/retrieval.yaml` (about 130 MB) and indexes the texts, which takes a few seconds
+per paper.
 
 The Markdown report goes to stdout or `--out`. The screening summary and the LLM usage table
 go to stderr. `--cost-cap` overrides `LITSYNTH_RUN_COST_CAP_USD` for one run.

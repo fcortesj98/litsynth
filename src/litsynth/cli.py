@@ -1,4 +1,4 @@
-"""Command-line interface: ``litsynth run`` and ``litsynth agents``.
+"""Command-line interface: ``litsynth run``, ``agents``, ``texts`` and ``find``.
 
 The report goes to stdout (or ``--out``); progress, the screening summary and the usage table
 go to stderr, so ``litsynth run "..." > report.md`` works.
@@ -13,11 +13,12 @@ import contextlib
 import io
 import sys
 from collections import Counter
+from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from enum import IntEnum
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, cast, get_args
 
 import typer
 from pydantic import ValidationError
@@ -35,15 +36,21 @@ from litsynth.core.errors import (
     LLMAuthenticationError,
     LLMConfigError,
     RegistryError,
+    RetrievalError,
     ScreeningError,
     SearchError,
     SourceConfigError,
 )
-from litsynth.core.models import ResearchBrief
+from litsynth.core.models import ResearchBrief, SectionKind
 from litsynth.core.settings import Settings, load_settings
 from litsynth.graph.runner import RunResult, run_pipeline
 from litsynth.llm.usage import UsageReport
 from litsynth.output.markdown import render_markdown
+from litsynth.retrieval.config import RetrievalConfig
+from litsynth.retrieval.embedder import SentenceTransformerEmbedder
+from litsynth.retrieval.index import Hit, PassageIndex, signature
+from litsynth.storage.passages import LancePassageStore, PassageFilter
+from litsynth.storage.registry import PaperRegistry, TextInfo
 
 app = typer.Typer(
     name="litsynth",
@@ -53,6 +60,9 @@ app = typer.Typer(
 )
 err = Console(stderr=True)
 
+SECTION_KINDS: tuple[str, ...] = tuple(
+    kind for kind in get_args(SectionKind) if kind not in ("references", "acknowledgements")
+)
 STATUS_ORDER = ("accepted", "no_pdf", "ambiguous", "rejected", "shortlisted")
 
 
@@ -273,7 +283,9 @@ def run(
     routes = Counter(d.route for d in result.state.documents if d.status == "full_text")
     if routes:
         by_route = ", ".join(f"{route} {n}" for route, n in routes.most_common())
-        err.print(f"Full text: {routes.total()} papers ({by_route})", highlight=False)
+        saved = len(result.state.saved_texts & {d.paper_key for d in result.state.documents})
+        reused = f", {saved} saved by earlier runs" if saved else ""
+        err.print(f"Full text: {routes.total()} papers ({by_route}){reused}", highlight=False)
     for note in result.state.retrieve_notes:
         err.print(f"[yellow]No full text:[/] {note}", highlight=False)
     if result.memory_error is not None:
@@ -285,6 +297,145 @@ def run(
     if result.stopped is not None:
         err.print(f"[bold yellow]Stopped early:[/] {result.stopped.message}", highlight=False)
         raise typer.Exit(Exit.BUDGET)
+
+
+def texts_table(texts: Sequence[TextInfo]) -> Table:
+    """How many texts each route saved, and since when."""
+    table = Table(title="Saved full texts", title_justify="left")
+    for column in ("Route", "Papers", "Characters", "Oldest"):
+        table.add_column(column, justify="right" if column in ("Papers", "Characters") else "left")
+    for route in sorted({info.route for info in texts}):
+        group = [info for info in texts if info.route == route]
+        table.add_row(
+            route,
+            str(len(group)),
+            f"{sum(info.characters for info in group):,}",
+            min(info.saved_at for info in group).date().isoformat(),
+        )
+    return table
+
+
+@app.command()
+def texts(
+    route: Annotated[
+        str | None,
+        typer.Option(help="Only texts from this route, e.g. elsevier_tdm; lists their titles."),
+    ] = None,
+    delete: Annotated[
+        bool, typer.Option("--delete", help="Delete the texts, after asking.")
+    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Delete without asking.")] = False,
+) -> None:
+    """List the full texts saved by earlier runs, or delete them.
+
+    Their passages in the search index are deleted too. The papers and their decisions stay, and
+    so do PDFs downloaded from open-access sites, in the fulltext folder of the data directory.
+    """
+    settings = _settings(None)
+    path = settings.registry_path
+    if not path.exists():
+        typer.echo("No saved full texts.")
+        return
+    try:
+        with PaperRegistry(path) as registry:
+            found = registry.list_texts(route)
+            if not found:
+                typer.echo(
+                    f"No saved full texts from {route}." if route else "No saved full texts."
+                )
+                return
+            console = Console()
+            console.print(texts_table(found))
+            if route is not None:
+                for info in found:
+                    console.print(f"- {info.title}", highlight=False, markup=False)
+            if delete:
+                if not yes:
+                    typer.confirm(f"Delete these {len(found)} texts?", abort=True)
+                if settings.passages_path.exists():
+                    LancePassageStore(settings.passages_path).remove([i.paper_id for i in found])
+                typer.echo(f"Deleted {registry.delete_texts(route)} texts.")
+    except (RegistryError, RetrievalError) as error:
+        raise _fail(str(error), Exit.CONFIG) from None
+
+
+def _print_hit(console: Console, number: int, hit: Hit) -> None:
+    paper, passage = hit.paper, hit.passage
+    authors = paper.authors[0].name if paper.authors else ""
+    if len(paper.authors) > 1:
+        authors += " et al."
+    byline = ", ".join(str(part) for part in (authors, paper.year) if part)
+    where = [passage.section or "", f"page {passage.page}" if passage.page else ""]
+    ranks = ", ".join(f"{name} {place}" for name, place in hit.places.items())
+    heading = f"{number}. {paper.title}" + (f" ({byline})" if byline else "")
+    console.print(heading, style="bold", highlight=False, markup=False)
+    where_and_why = " | ".join(part for part in (*where, f"rank by {ranks}") if part)
+    console.print(where_and_why, style="dim", highlight=False, markup=False)
+    console.print(" ".join(passage.text.split()), highlight=False, markup=False)
+    console.print()
+
+
+@app.command()
+def find(
+    query: Annotated[str, typer.Argument(help="What to look for, in a few words or a sentence.")],
+    limit: Annotated[int, typer.Option("--limit", "-n", min=1, help="Most passages shown.")] = 5,
+    paper: Annotated[
+        str | None, typer.Option(help="Only papers with these words in the title.")
+    ] = None,
+    since: Annotated[int | None, typer.Option(help="Only papers from this year on.")] = None,
+    kind: Annotated[
+        list[str] | None,
+        typer.Option(help=f"Only this kind of section (repeatable): {', '.join(SECTION_KINDS)}."),
+    ] = None,
+    config_dir: Annotated[Path, typer.Option(help="Directory with retrieval.yaml.")] = Path(
+        "config"
+    ),
+) -> None:
+    """Find passages about QUERY in the saved full texts.
+
+    Combines a search by meaning, by keywords and by metadata. It runs on this computer, without
+    an LLM. New texts are indexed first; the embedding model is downloaded the first time.
+    """
+    if kind and (unknown := sorted(set(kind) - set(SECTION_KINDS))):
+        raise typer.BadParameter(f"unknown kind of section: {', '.join(unknown)}")
+    settings = _settings(None)
+    if not settings.registry_path.exists():
+        typer.echo("No saved full texts.")
+        return
+    try:
+        config = RetrievalConfig.load(config_dir / "retrieval.yaml")
+        embedder = SentenceTransformerEmbedder(config.embedding)
+        with PaperRegistry(settings.registry_path) as registry:
+            texts = registry.list_texts()
+            wanted = paper.casefold() if paper else ""
+            papers = {info.paper_id for info in texts if wanted in info.title.casefold()}
+            if not papers:
+                typer.echo("No saved full texts" + (" with this title." if texts else "."))
+                return
+            store = LancePassageStore(
+                settings.passages_path,
+                signature=signature(config, embedder),
+                hnsw_above=config.search.hnsw_above,
+            )
+            index = PassageIndex(registry, store, embedder, config)
+            index.sync(
+                lambda number, total, title: err.print(
+                    f"Indexing {number}/{total}: {title}", highlight=False, markup=False
+                )
+            )
+            only = PassageFilter(
+                paper_ids=papers if paper else None,
+                since_year=since,
+                kinds=cast(list[SectionKind], kind) if kind else None,
+            )
+            hits = index.search(query, limit=limit, only=only)
+    except (RegistryError, RetrievalError) as error:
+        raise _fail(str(error), Exit.CONFIG) from None
+    if not hits:
+        typer.echo("No passage found.")
+    console = Console()
+    for number, hit in enumerate(hits, start=1):
+        _print_hit(console, number, hit)
 
 
 @app.command()

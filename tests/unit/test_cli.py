@@ -22,10 +22,14 @@ from litsynth.core.errors import (
     SearchError,
     SourceConfigError,
 )
-from litsynth.core.models import Document, Paper, ResearchBrief
+from litsynth.core.models import Author, Document, Paper, ParsedText, ResearchBrief
 from litsynth.graph.runner import RunResult
 from litsynth.graph.state import RunState, StopReason
 from litsynth.llm.usage import AgentUsage, UsageReport
+from litsynth.parsing import parse_text
+from litsynth.storage.passages import LancePassageStore
+from litsynth.storage.registry import PaperRegistry, StoredText
+from litsynth.testing.embedder import FakeEmbedder
 
 REPO_CONFIG = Path(__file__).parents[2] / "config"
 STUB_CONFIG = Path("config")
@@ -41,6 +45,7 @@ def isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("LITSYNTH_RUN_COST_CAP_USD", raising=False)
+    monkeypatch.delenv("LITSYNTH_DATA_DIR", raising=False)
     # A developer's own brief.yaml must not leak into the tests either.
     shutil.copytree(REPO_CONFIG, STUB_CONFIG, ignore=shutil.ignore_patterns("brief.yaml"))
     pipeline = STUB_CONFIG / "pipeline.yaml"
@@ -218,6 +223,7 @@ def test_search_and_retrieve_notes_are_printed(monkeypatch: pytest.MonkeyPatch) 
             full("doi:10.5555/c", "arxiv"),
             Document(paper_key="doi:10.5555/d", status="abstract_only", text="t", route="abstract"),
         ),
+        saved_texts=frozenset({"doi:10.5555/a"}),
         retrieve_notes=("doi:10.5555/e: open_access_by_doi: no full text",),
     )
     capture_run(monkeypatch, lambda: RunResult(state, UsageReport(cap_usd=Decimal(1), agents={})))
@@ -226,7 +232,7 @@ def test_search_and_retrieve_notes_are_printed(monkeypatch: pytest.MonkeyPatch) 
     assert "Search: crossref: timed out after 90 s" in result.stderr
     assert "Abstracts: 3 of 5 missing abstracts found; screened without one: 2" in result.stderr
     assert "Query: rag maintenance\nQuery: condition monitoring llm" in result.stderr
-    assert "Full text: 3 papers (arxiv 2, pmc_by_pmid 1)" in result.stderr
+    assert "Full text: 3 papers (arxiv 2, pmc_by_pmid 1), 1 saved by earlier runs" in result.stderr
     assert "No full text: doi:10.5555/e: open_access_by_doi: no full text" in result.stderr
 
 
@@ -309,3 +315,132 @@ def test_agents_with_missing_config(tmp_path: Path) -> None:
     result = runner.invoke(app, ["agents", "--config-dir", str(tmp_path)])
     assert result.exit_code == 2
     assert "Error:" in result.stderr
+
+
+REGISTRY = Path("data/registry.sqlite3")
+
+
+def save_texts(**routes: str) -> None:
+    """One paper per keyword, titled by it, with a text from the given route."""
+    with PaperRegistry(REGISTRY) as registry:
+        papers = [Paper(title=title) for title in routes]
+        results = registry.record(papers, registry.start_run("q"))
+        registry.save_texts(
+            {
+                r.paper_id: StoredText(ParsedText(text="t" * 1500), routes[r.paper.title])
+                for r in results
+            }
+        )
+
+
+def test_texts_are_listed_by_route() -> None:
+    save_texts(alpha="arxiv", beta="wiley_tdm", gamma="wiley_tdm")
+    result = runner.invoke(app, ["texts"])
+    assert result.exit_code == 0, result.output
+    assert re.search(r"arxiv\W+1\W+1,500", result.stdout)
+    assert re.search(r"wiley_tdm\W+2\W+3,000", result.stdout)
+    assert "beta" not in result.stdout
+    one = runner.invoke(app, ["texts", "--route", "wiley_tdm"])
+    assert "- beta\n- gamma\n" in one.stdout
+    assert "arxiv" not in one.stdout
+
+
+def test_texts_are_deleted_after_asking() -> None:
+    save_texts(alpha="arxiv", beta="wiley_tdm")
+    refused = runner.invoke(app, ["texts", "--delete"], input="n\n")
+    assert (refused.exit_code, "Deleted" in refused.stdout) == (1, False)
+    one = runner.invoke(app, ["texts", "--route", "wiley_tdm", "--delete"], input="y\n")
+    assert "Deleted 1 texts." in one.stdout
+    assert "No saved full texts from wiley_tdm." in (
+        runner.invoke(app, ["texts", "--route", "wiley_tdm"]).stdout
+    )
+    assert "Deleted 1 texts." in runner.invoke(app, ["texts", "--delete", "--yes"]).stdout
+    assert "No saved full texts." in runner.invoke(app, ["texts"]).stdout
+
+
+def test_texts_without_a_registry() -> None:
+    result = runner.invoke(app, ["texts", "--delete"])
+    assert (result.exit_code, result.stdout) == (0, "No saved full texts.\n")
+    assert not REGISTRY.exists()
+
+
+def test_texts_with_an_unreadable_registry() -> None:
+    REGISTRY.parent.mkdir()
+    REGISTRY.write_bytes(b"not a database " * 100)
+    result = runner.invoke(app, ["texts"])
+    assert result.exit_code == 2
+    assert "cannot open paper registry" in result.stderr
+
+
+PASSAGES = Path("data/passages")
+
+
+@pytest.fixture
+def two_papers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two saved texts, and a stand-in for the embedding model."""
+    monkeypatch.setattr("litsynth.cli.SentenceTransformerEmbedder", lambda config: FakeEmbedder())
+    pumps = "--- Page 1 ---\n\n## Methods\n\nPumps vibrate.\n\n"
+    pumps += "--- Page 2 ---\n\n## Results\n\nPumps fail."
+    papers = {
+        Paper(
+            title="On [old] pumps", year=2019, authors=(Author(name="Ada L."), Author(name="B. C."))
+        ): pumps,
+        Paper(title="On ovens", year=2024): "Ovens heat up.",
+    }
+    with PaperRegistry(REGISTRY) as registry:
+        results = registry.record(papers, registry.start_run("q"))
+        registry.save_texts(
+            {
+                r.paper_id: StoredText(parse_text(text), route)
+                for r, text, route in zip(
+                    results, papers.values(), ("wiley_tdm", "arxiv"), strict=True
+                )
+            }
+        )
+
+
+@pytest.mark.usefixtures("two_papers")
+def test_find_shows_passages_and_where_they_are() -> None:
+    result = invoke("find", "pumps fail", "--limit", "1")
+    assert result.exit_code == 0, result.output
+    assert result.stdout == (
+        "1. On [old] pumps (Ada L. et al., 2019)\n"
+        "Results | page 2 | rank by meaning 1, keywords 1, metadata 1\n"
+        "Pumps fail.\n\n"
+    )
+    assert "Indexing 1/2: On ovens\nIndexing 2/2: On [old] pumps\n" in result.stderr
+    assert "Indexing" not in invoke("find", "ovens").stderr
+
+
+@pytest.mark.usefixtures("two_papers")
+def test_find_filters() -> None:
+    assert "On ovens" not in invoke("find", "heat", "--paper", "PUMPS").stdout
+    assert "pumps" not in invoke("find", "heat", "--since", "2020").stdout
+    assert "Pumps vibrate." in invoke("find", "heat", "--kind", "methods").stdout
+    assert invoke("find", "heat", "--kind", "appendix").stdout == "No passage found.\n"
+    assert "with this title" in invoke("find", "heat", "--paper", "x").stdout
+    assert invoke("find", "heat", "--kind", "references").exit_code == 2
+
+
+@pytest.mark.usefixtures("two_papers")
+def test_deleting_texts_deletes_their_passages() -> None:
+    invoke("find", "pumps")
+    assert len(LancePassageStore(PASSAGES)) == 3
+    runner.invoke(app, ["texts", "--route", "wiley_tdm", "--delete", "--yes"])
+    assert len(LancePassageStore(PASSAGES)) == 1
+
+
+def test_find_without_texts() -> None:
+    assert invoke("find", "pumps").stdout == "No saved full texts.\n"
+    with PaperRegistry(REGISTRY):
+        pass
+    assert invoke("find", "pumps").stdout == "No saved full texts.\n"
+    assert not PASSAGES.exists()
+
+
+@pytest.mark.usefixtures("two_papers")
+def test_find_with_an_invalid_config() -> None:
+    (STUB_CONFIG / "retrieval.yaml").write_text("unknown: 1")
+    result = invoke("find", "pumps")
+    assert result.exit_code == 2
+    assert "invalid retrieval config" in result.stderr

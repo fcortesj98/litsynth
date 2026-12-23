@@ -143,3 +143,7 @@ class SourceConfigError(LitsynthError):
 
 class SearchError(LitsynthError):
     """No source could be searched: every enabled source failed or was skipped."""
+
+
+class RetrievalError(LitsynthError):
+    """The passage index could not be configured, built or searched."""

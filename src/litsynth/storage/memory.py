@@ -2,7 +2,8 @@
 
 `BriefMemory` sits between the graph and the `PaperRegistry`. After the search, `recall` finds
 the papers already judged for the same brief; at the end of the run, `save` stores every paper,
-decision and query. Plain Python, no LLM.
+decision and query. Full texts are saved as soon as they are fetched, and reused for any brief
+(ADR 0020). Plain Python, no LLM.
 """
 
 import hashlib
@@ -11,9 +12,9 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 
 from litsynth.core.dedupe import merge_papers
-from litsynth.core.models import Paper, ResearchBrief
+from litsynth.core.models import Document, Paper, ResearchBrief
 from litsynth.screening.models import ScreeningDecision
-from litsynth.storage.registry import PaperRegistry, StoredDecision
+from litsynth.storage.registry import PaperRegistry, StoredDecision, StoredText
 
 
 def brief_key(brief: ResearchBrief) -> str:
@@ -40,7 +41,7 @@ class BriefMemory:
     """The saved papers, decisions and queries of one brief.
 
     With ``fresh``, earlier decisions are ignored: every paper found, and every paper earlier
-    runs kept or left for review, is judged again.
+    runs kept or left for review, is judged again. Saved full texts are used all the same.
     """
 
     def __init__(
@@ -50,6 +51,13 @@ class BriefMemory:
         self._question = brief.question
         self._key = brief_key(brief)
         self._fresh = fresh
+        self._run_id: str | None = None
+
+    def _run(self) -> str:
+        """The run in the registry, created the first time something is saved."""
+        if self._run_id is None:
+            self._run_id = self._registry.start_run(self._question)
+        return self._run_id
 
     def queries(self) -> dict[str, tuple[str, ...]]:
         """The queries each search agent already ran for this brief, oldest first."""
@@ -96,6 +104,44 @@ class BriefMemory:
             ),
         )
 
+    def texts(self, papers: Iterable[Paper]) -> dict[str, Document]:
+        """The saved full texts of ``papers``, by paper key."""
+        listed = list(papers)
+        ids = {
+            paper.key: match[0]
+            for paper, match in zip(listed, self._registry.match(listed), strict=True)
+            if match is not None
+        }
+        stored = self._registry.texts(ids.values())
+        return {
+            key: Document(
+                paper_key=key,
+                status="full_text",
+                text=stored[paper_id].parsed.text,
+                route=stored[paper_id].route,
+                sections=stored[paper_id].parsed.sections,
+                page_starts=stored[paper_id].parsed.page_starts,
+            )
+            for key, paper_id in ids.items()
+            if paper_id in stored
+        }
+
+    def save_texts(self, papers: Iterable[Paper], documents: Iterable[Document]) -> None:
+        """Save the full texts among ``documents`` with their ``papers``."""
+        texts = {d.paper_key: d for d in documents if d.status == "full_text"}
+        listed = [paper for paper in papers if paper.key in texts]
+        if not listed:
+            return
+        results = self._registry.record(listed, self._run())
+        self._registry.save_texts(
+            {
+                result.paper_id: StoredText(
+                    parsed=texts[paper.key].parsed, route=texts[paper.key].route or "unknown"
+                )
+                for paper, result in zip(listed, results, strict=True)
+            }
+        )
+
     def save(
         self,
         papers: Iterable[Paper],
@@ -105,7 +151,7 @@ class BriefMemory:
     ) -> None:
         """Store the run's papers, the decision on each one that has one, and its queries."""
         listed = list(papers)
-        run_id = self._registry.start_run(self._question)
+        run_id = self._run()
         rows: dict[int, StoredDecision] = {}
         for paper, result in zip(listed, self._registry.record(listed, run_id), strict=True):
             decision = decisions.get(paper.key)
