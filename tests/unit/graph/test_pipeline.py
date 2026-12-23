@@ -1,5 +1,6 @@
 """The pipeline graph, end to end with stub and fake agents (no network, no real LLM)."""
 
+import asyncio
 import json
 import shutil
 from collections import Counter
@@ -32,10 +33,12 @@ from litsynth.core.errors import (
     LLMAuthenticationError,
     PipelineConfigError,
     ScreeningCoverageError,
+    ScreeningError,
 )
 from litsynth.core.models import Paper, PaperIds, ResearchBrief
 from litsynth.core.settings import Settings
 from litsynth.graph import NODE_ORDER, RunState, build_agents, build_graph, run_pipeline
+from litsynth.graph.nodes import PipelineNodes
 from litsynth.graph.runner import mcp_sources
 from litsynth.llm.config import ModelSpec
 from litsynth.llm.factory import ModelPricing, ResolvedModel
@@ -373,7 +376,9 @@ async def test_budget_stop_keeps_partial_results(
         return ResolvedModel(llm, spec, "fake-model", PRICED)
 
     monkeypatch.setattr("litsynth.graph.runner.build_chat_model", fake_build)
-    config = config_dir(tmp_path, {"abstract_batch_size": 1}, screen="fake_llm_screen")
+    config = config_dir(
+        tmp_path, {"abstract_batch_size": 1, "concurrent_batches": 1}, screen="fake_llm_screen"
+    )
     settings = Settings(_env_file=None, run_cost_cap_usd=Decimal("0.001"))
     result = await run_pipeline(
         BRIEF, settings=settings, config_dir=config, registry=registry_with(FakeLlmScreen)
@@ -389,6 +394,68 @@ async def test_budget_stop_keeps_partial_results(
     assert result.state.report is None
     assert result.usage.agents["fake_llm_screen"].calls == 1
     assert result.usage.total.cost_usd == Decimal("0.002")
+
+
+class SlowScreen(StubScreen):
+    """One paper per batch. Later batches finish first; ``errors`` maps a paper to its failure."""
+
+    def __init__(self, errors: dict[str, Exception] | None = None) -> None:
+        super().__init__(AgentDeps(settings=SETTINGS))
+        self.errors = errors or {}
+        self.started: list[str] = []
+        self.running = self.most = 0
+
+    async def run(self, data: ScreenInput) -> ScreenOutput:
+        key = data.items[0].paper.key
+        self.started.append(key)
+        self.running += 1
+        self.most = max(self.most, self.running)
+        try:
+            await asyncio.sleep(0)  # lets the other free slots start their batch
+            if key in self.errors:
+                raise self.errors[key]
+            await asyncio.sleep(0.02 / len(self.started))
+            return await super().run(data)
+        finally:
+            self.running -= 1
+
+
+async def screen_papers(agent: SlowScreen, papers: tuple[Paper, ...], concurrent: int) -> Any:
+    settings = ScreeningSettings(abstract_batch_size=1, concurrent_batches=concurrent)
+    node = PipelineNodes({"screen": agent}, settings).all()["screen_abstract"]
+    return await node(RunState(brief=BRIEF, papers=papers))
+
+
+@pytest.mark.parametrize("concurrent", [1, 3])
+async def test_batches_run_in_parallel_up_to_the_limit_and_keep_their_order(
+    concurrent: int,
+) -> None:
+    papers = make_papers(8)
+    agent = SlowScreen()
+    update = await screen_papers(agent, papers, concurrent)
+    assert agent.most == concurrent
+    assert list(update["decisions"]) == [p.key for p in papers]
+    assert "stopped" not in update
+
+
+async def test_a_budget_stop_keeps_running_batches_and_starts_no_more() -> None:
+    papers = make_papers(8)
+    keys = [p.key for p in papers]
+    agent = SlowScreen({keys[1]: BudgetExceededError(Decimal(1), Decimal(1), "screen")})
+    update = await screen_papers(agent, papers, 3)
+    assert agent.started == keys[:3]
+    assert list(update["decisions"]) == [keys[0], keys[2]]  # sent before the stop, and kept
+    assert update["stopped"].node == "screen_abstract"
+
+
+async def test_a_failed_batch_is_raised_even_after_a_budget_stop() -> None:
+    papers = make_papers(8)
+    keys = [p.key for p in papers]
+    budget = BudgetExceededError(Decimal(1), Decimal(1), "screen")
+    agent = SlowScreen({keys[0]: budget, keys[1]: ScreeningError("unusable")})
+    with pytest.raises(ScreeningError, match="unusable"):
+        await screen_papers(agent, papers, 2)
+    assert agent.started == keys[:2]
 
 
 def test_agents_receive_the_mcp_sources_of_the_config_dir() -> None:

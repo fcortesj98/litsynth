@@ -106,6 +106,8 @@ def test_repository_routes_load() -> None:
     assert list(config.enabled_routes)[:3] == ["pmc_by_pmcid", "pmc_by_pmid", "arxiv"]
     assert config.fulltext["pmc_by_pmid"].arguments["source"] == {"kind": "pmid", "value": "{pmid}"}
     assert config.fulltext["pmc_by_pmid"].arguments["allow_browser_session"] is False
+    # The server names the PDF after this value, and Windows forbids ":" in file names.
+    assert ":" not in config.fulltext["semantic_scholar_oa"].arguments["paper_id"]
 
 
 def test_fixed_env_is_passed_to_stdio_servers_only() -> None:

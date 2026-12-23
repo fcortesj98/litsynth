@@ -87,7 +87,7 @@ See [ADR 0004](adr/0004-agent-contract-and-plugins.md).
   template.
 - Deterministic work (deduplication, filtering, DOI routing, scoring arithmetic) is plain Python.
 - `config/pipeline.yaml` names the agent for each pipeline stage and holds the screening
-  settings (batch sizes, `max_full_text`, the title rule, extra generic subjects).
+  settings (batch sizes, `concurrent_batches`, `max_full_text`, the title rule, extra generic subjects).
   `litsynth.agents.pipeline.check_pipeline` verifies that each agent is enabled and uses its
   stage's contract. Until real agents arrive, deterministic `stub_*` agents
   (`litsynth.agents.stubs`) serve every stage.

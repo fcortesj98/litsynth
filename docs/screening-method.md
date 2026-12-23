@@ -139,6 +139,9 @@ foundational or contradictory result, or a reference survey of the domain.
    `max_full_text`. Those papers are scored again from their text in small batches
    (`full_batch_size`), and the score is confirmed or adjusted; the stage becomes `full`.
 
+Up to `concurrent_batches` batches are screened at the same time. Batches are independent, so
+this changes the time a run takes, not its decisions.
+
 The model never chooses to read a document and never downloads anything: it only sees what
 the pipeline hands it.
 
