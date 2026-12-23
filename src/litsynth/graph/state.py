@@ -28,6 +28,9 @@ class RunState(BaseModel):
     )
     search_queries: tuple[str, ...] = Field(default=(), description="The queries run, in order.")
     papers: tuple[Paper, ...] = Field(default=(), description="Candidates after deduplication.")
+    enrich_notes: tuple[str, ...] = Field(
+        default=(), description="How many missing abstracts were found, and lookups that failed."
+    )
     decisions: dict[str, ScreeningDecision] = Field(
         default_factory=dict, description="Screening decision per paper key."
     )

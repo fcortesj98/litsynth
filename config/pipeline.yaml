@@ -7,6 +7,7 @@
 # merged, e.g. ``search: [llm_search, web_research]``.
 stages:
   search: [llm_search, web_research]  # scholarly sources, plus web sources when a key is set
+  enrich: abstract_lookup     # optional: missing abstracts by DOI, before screening
   screen: llm_screen          # the 0-5 screening method, scored by an LLM in batches
   retrieve: mcp_retrieve      # full-text routes from config/sources.yaml
   extract: stub_extract

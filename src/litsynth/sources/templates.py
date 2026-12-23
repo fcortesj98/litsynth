@@ -8,6 +8,7 @@ placeholder is left out when the query has no date, so sources without a date fi
 special case.
 
 Full-text routes use a paper's identifiers (``{doi}``, ``{arxiv}``, ...) and ``{save_path}``.
+Abstract lookups use ``{dois}``.
 """
 
 import string
@@ -19,6 +20,8 @@ from litsynth.sources.base import SourceQuery
 PLACEHOLDERS = frozenset({"text", "text_terms", "limit", "since", "since_year"})
 #: Identifier placeholders of full-text routes (fields of `PaperIds`).
 ID_PLACEHOLDERS = frozenset({"doi", "arxiv", "pmid", "pmcid", "s2", "openalex"})
+#: Placeholder of abstract lookups: the DOIs of a batch.
+LOOKUP_PLACEHOLDERS = frozenset({"dois"})
 ROUTE_PLACEHOLDERS = ID_PLACEHOLDERS | {"save_path"}
 _DATED = frozenset({"since", "since_year"})
 _FORMATTER = string.Formatter()

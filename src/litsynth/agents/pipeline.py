@@ -1,8 +1,8 @@
 """Pipeline configuration: which agent runs each stage, and the screening settings.
 
 ``config/pipeline.yaml`` maps every stage in `litsynth.agents.stages.STAGES` to a registered
-agent. `check_pipeline` verifies that each agent uses its stage's contract before anything
-runs. See ``docs/adr/0007-pipeline-stages.md``.
+agent; optional stages may be left out. `check_pipeline` verifies that each agent uses its
+stage's contract before anything runs. See ``docs/adr/0007-pipeline-stages.md``.
 """
 
 from pathlib import Path
@@ -48,7 +48,7 @@ class PipelineConfig(BaseModel):
 
     @model_validator(mode="after")
     def _every_stage_has_an_agent(self) -> Self:
-        missing = [s.name for s in STAGES if s.name not in self.stages]
+        missing = [s.name for s in STAGES if not s.optional and s.name not in self.stages]
         if missing:
             raise ValueError(f"no agent configured for stages: {', '.join(missing)}")
         for stage, names in self.stages.items():
@@ -61,8 +61,8 @@ class PipelineConfig(BaseModel):
         return self
 
     def agent_names(self, stage: StageName) -> tuple[str, ...]:
-        """The agents configured for ``stage``, in order."""
-        names = self.stages[stage]
+        """The agents configured for ``stage``, in order; none for an optional stage left out."""
+        names = self.stages.get(stage, ())
         return (names,) if isinstance(names, str) else names
 
     @classmethod
@@ -80,6 +80,8 @@ def check_pipeline(
     """Resolve each stage's agent classes, checking each is enabled and fits the stage contract."""
     resolved: dict[StageName, tuple[type[Agent], ...]] = {}
     for stage in STAGES:
+        if stage.name not in config.stages:  # optional, and left out
+            continue
         resolved[stage.name] = tuple(
             _resolve(stage, name, registry) for name in config.agent_names(stage.name)
         )

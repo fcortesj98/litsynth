@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from litsynth.agents.abstract_lookup import AbstractLookup
 from litsynth.agents.base import BaseAgent
 from litsynth.agents.basic_search import BasicSearch
 from litsynth.agents.llm_screen import LlmScreen
@@ -16,7 +17,7 @@ from litsynth.core.errors import PipelineConfigError
 from litsynth.testing.agents import EchoAgent
 
 REPO_CONFIG = Path(__file__).parents[3] / "config"
-STUB_STAGES = {s.name: f"stub_{s.name}" for s in STAGES}
+STUB_STAGES = {s.name: f"stub_{s.name}" for s in STAGES if not s.optional}
 
 
 @pytest.fixture
@@ -28,6 +29,7 @@ def test_repository_pipeline_config_searches_real_sources(registry: AgentRegistr
     config = PipelineConfig.load(REPO_CONFIG / "pipeline.yaml")
     assert config.stages == STUB_STAGES | {
         "search": ("llm_search", "web_research"),
+        "enrich": "abstract_lookup",
         "screen": "llm_screen",
         "retrieve": "mcp_retrieve",
     }
@@ -35,6 +37,7 @@ def test_repository_pipeline_config_searches_real_sources(registry: AgentRegistr
     resolved = check_pipeline(config, registry)
     assert list(resolved) == [s.name for s in STAGES]
     assert resolved["search"] == (LlmSearch, WebResearch)
+    assert resolved["enrich"] == (AbstractLookup,)
     assert resolved["screen"] == (LlmScreen,)
     assert resolved["retrieve"] == (McpRetrieve,)
 
@@ -64,6 +67,12 @@ def test_search_may_list_several_agents(tmp_path: Path, registry: AgentRegistry)
     assert config.agent_names("search") == ("stub_search", "basic_search")
     assert config.agent_names("screen") == ("stub_screen",)
     assert check_pipeline(config, registry)["search"] == (StubSearch, BasicSearch)
+
+
+def test_an_optional_stage_may_be_left_out(registry: AgentRegistry) -> None:
+    config = PipelineConfig(stages=STUB_STAGES)
+    assert config.agent_names("enrich") == ()
+    assert "enrich" not in check_pipeline(config, registry)
 
 
 def test_every_listed_search_agent_is_checked(registry: AgentRegistry) -> None:
