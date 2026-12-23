@@ -7,6 +7,7 @@ phases add fields with defaults so existing data keeps validating.
 
 import hashlib
 import re
+from bisect import bisect_right
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from typing import Any, Literal, Self
@@ -210,6 +211,73 @@ class ResearchBrief(_Model):
 DocumentStatus = Literal["full_text", "abstract_only", "unavailable"]
 
 
+SectionKind = Literal[
+    "abstract",
+    "introduction",
+    "background",
+    "methods",
+    "results",
+    "discussion",
+    "conclusion",
+    "references",
+    "acknowledgements",
+    "appendix",
+    "other",
+]
+
+
+class Section(_Model):
+    """One section of a text: ``text[start:end]``, which begins with its title if it has one.
+
+    A subsection is a section of its own, right after its parent, with a higher ``level``.
+    """
+
+    title: str | None = Field(default=None, min_length=1)
+    kind: SectionKind = "other"
+    level: int = Field(default=1, ge=1)
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+
+
+class ParsedText(_Model):
+    """A text with its sections and pages, both given as positions in ``text``."""
+
+    text: str = Field(min_length=1)
+    sections: tuple[Section, ...] = Field(default=(), description="In order, without gaps.")
+    page_starts: tuple[int, ...] = Field(
+        default=(), description="Where each page starts, from page 1; empty if not known."
+    )
+
+    @model_validator(mode="after")
+    def _positions_match_text(self) -> Self:
+        position = 0
+        for section in self.sections:
+            title = section.title or ""
+            if section.start < position or section.end < section.start + len(title):
+                raise ValueError("sections must be in order and must not overlap")
+            if not self.text.startswith(title, section.start):
+                raise ValueError(f"section title {title!r} is not at its position in the text")
+            position = section.end
+        if list(self.page_starts) != sorted(self.page_starts):
+            raise ValueError("page_starts must be in order")
+        if max(position, *self.page_starts, 0) > len(self.text):
+            raise ValueError("a position is outside the text")
+        return self
+
+    def body(self, section: Section) -> str:
+        """The text of ``section`` without its title."""
+        return self.text[section.start + len(section.title or "") : section.end].strip()
+
+    @property
+    def content(self) -> tuple[Section, ...]:
+        """The sections about the work itself: no references or acknowledgements."""
+        return tuple(s for s in self.sections if s.kind not in ("references", "acknowledgements"))
+
+    def page_at(self, position: int) -> int | None:
+        """The page (from 1) that ``position`` is on, or ``None`` if pages are not known."""
+        return bisect_right(self.page_starts, position) or None
+
+
 class Document(_Model):
     """The text retrieved for one paper, and how it was obtained."""
 
@@ -217,12 +285,23 @@ class Document(_Model):
     status: DocumentStatus
     text: str | None = None
     route: str | None = Field(default=None, description="Retrieval route, e.g. 'unpaywall'.")
+    sections: tuple[Section, ...] = Field(default=(), description="See `ParsedText`.")
+    page_starts: tuple[int, ...] = Field(default=(), description="See `ParsedText`.")
 
     @model_validator(mode="after")
     def _text_matches_status(self) -> Self:
         if (self.status == "unavailable") != (self.text is None):
             raise ValueError("text must be set unless status is 'unavailable'")
+        if self.sections or self.page_starts:
+            _ = self.parsed  # checks the positions
         return self
+
+    @property
+    def parsed(self) -> ParsedText:
+        """The text with its sections and pages. Raises `ValueError` if there is no text."""
+        if self.text is None:
+            raise ValueError("a document without text has no sections or pages")
+        return ParsedText(text=self.text, sections=self.sections, page_starts=self.page_starts)
 
 
 # --- Evidence and reports -------------------------------------------------------------------

@@ -194,15 +194,22 @@ class RouteConfig(SourceSettings):
     text_path: str | None = Field(
         default=None, description="Dotted path to the text in a JSON result, if not the result."
     )
+    pdf_file: str | None = Field(
+        default=None,
+        description="Name of the PDF the tool saves in {save_path}, with the same identifiers. "
+        "It is read instead of the answer, which has lost the pages and the outline.",
+    )
     min_chars: int = Field(
-        default=2000, ge=1, description="Shorter answers are messages or abstracts, not full text."
+        default=5000,
+        ge=1,
+        description="Shorter answers, references not counted, are messages or abstracts.",
     )
 
     @model_validator(mode="after")
     def _check_template(self) -> Self:
         check_tool(self.tool)
         try:
-            used = set(placeholders(self.arguments))
+            used = set(placeholders([self.arguments, self.pdf_file]))
         except ValueError as error:
             raise ValueError(f"invalid argument template: {error}") from error
         unknown = used - ROUTE_PLACEHOLDERS

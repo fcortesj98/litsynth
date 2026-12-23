@@ -31,6 +31,6 @@ async def test_open_access_routes_return_full_text(tmp_path: Path) -> None:
         for name, ids in CASES.items():
             route = pool.routes[name]
             assert route.accepts(ids)
-            lengths[name] = len(await route.fetch(ids))
+            lengths[name] = len((await route.fetch(ids)).text)
     print(f"characters per route: {lengths}")
     assert all(length > 10_000 for length in lengths.values())

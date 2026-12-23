@@ -8,8 +8,11 @@ publisher whose key is set; see `config/sources.yaml` (servers `*_tdm`, routes `
 litsynth-tdm wiley|elsevier|springer
 ```
 
-Tool: `fetch_fulltext(doi: str) -> str`: the article's plain text, or a tool error with a short
+Tool: `fetch_fulltext(doi: str) -> str`: the article's text, or a tool error with a short
 reason (key not set, access refused, not entitled, not open access, unreadable response).
+Section titles are Markdown headings, and text from a PDF has page lines (`--- Page 3 ---`), so
+the structure survives in a plain string
+([ADR 0019](../../../../docs/adr/0019-structured-full-text.md)).
 
 | Publisher | DOI prefixes | Key in `.env` | Returns | Rate |
 |---|---|---|---|---|

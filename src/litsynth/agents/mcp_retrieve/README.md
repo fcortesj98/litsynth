@@ -15,6 +15,8 @@ Selected for the `retrieve` stage in `config/pipeline.yaml`.
 - The routes are tried in their order in `sources.yaml`. A route is skipped when the paper
   lacks an identifier it needs (e.g. no PMID for `pmc_by_pmid`).
 - The first route that returns text wins: `Document(status="full_text", route=<route name>)`.
+- The document keeps its sections and pages as positions in the text
+  ([ADR 0019](../../../../docs/adr/0019-structured-full-text.md)).
 - An answer shorter than the route's `min_chars` counts as no text (tools often answer
   "Error: ..." without flagging an error), and the next route is tried.
 - If no route works, the paper is `unavailable` and the note says why for each route tried.

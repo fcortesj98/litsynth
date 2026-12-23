@@ -1,6 +1,6 @@
 # 0011. Full-text routes
 
-- **Status:** accepted
+- **Status:** accepted; extended by [ADR 0019](0019-structured-full-text.md)
 - **Date:** 2026-12-08
 
 ## Context

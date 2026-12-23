@@ -11,9 +11,11 @@ from litsynth.core.models import (
     Evidence,
     Paper,
     PaperIds,
+    ParsedText,
     Report,
     ReportSection,
     ResearchBrief,
+    Section,
     SourceLocation,
 )
 
@@ -226,6 +228,40 @@ def test_document_text_matches_status(status: str, text: str | None, valid: bool
     else:
         with pytest.raises(ValidationError, match="text must be set"):
             Document.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    ("sections", "page_starts", "message"),
+    [
+        ([("Data", 0, 6), ("Wind", 5, 10)], [], "must not overlap"),
+        ([("Data", 0, 2)], [], "must not overlap"),
+        ([("Wind", 0, 6)], [], "not at its position"),
+        ([("Data", 0, 40)], [], "outside the text"),
+        ([], [0, 40], "outside the text"),
+        ([], [3, 0], "in order"),
+    ],
+)
+def test_positions_must_match_the_text(
+    sections: list[tuple[str, int, int]], page_starts: list[int], message: str
+) -> None:
+    parts = tuple(Section(title=t, start=start, end=end) for t, start, end in sections)
+    with pytest.raises(ValidationError, match=message):
+        ParsedText(text="Data\n\nWind", sections=parts, page_starts=tuple(page_starts))
+    with pytest.raises(ValidationError, match=message):
+        Document(
+            paper_key="k",
+            status="full_text",
+            text="Data\n\nWind",
+            sections=parts,
+            page_starts=tuple(page_starts),
+        )
+
+
+def test_a_document_without_text_has_no_sections() -> None:
+    with pytest.raises(ValueError, match="without text"):
+        _ = Document(paper_key="k", status="unavailable").parsed
+    with pytest.raises(ValidationError, match="without text"):
+        Document(paper_key="k", status="unavailable", page_starts=(0,))
 
 
 @pytest.mark.parametrize(

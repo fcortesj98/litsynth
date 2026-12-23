@@ -2,7 +2,8 @@
 
 One process per publisher, each started only when its key is set (``enabled_if_env`` in
 ``config/sources.yaml``), so a missing key is reported once and each process sees only its own
-key. The single tool, ``fetch_fulltext(doi)``, returns the article's plain text or fails
+key. The single tool, ``fetch_fulltext(doi)``, returns the article's text, with section titles
+as Markdown headings and page lines (``--- Page 3 ---``) if it comes from a PDF, or fails
 with a short reason (no entitlement, not open access, unreadable response, HTTP error).
 """
 
@@ -35,7 +36,7 @@ def build_server(publisher: Publisher, http: SourceHttp, keys: Mapping[str, str]
 
     @server.tool(name=TOOL)
     async def fetch_fulltext(doi: str) -> str:
-        """Plain text of the article with this DOI, through the publisher's TDM API."""
+        """Text of the article with this DOI, with its sections, through the publisher's TDM API."""
         if not keys.get(publisher.keys[0]):
             raise ToolError(f"{publisher.keys[0]} is not set")
         try:
