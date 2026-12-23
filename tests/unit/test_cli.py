@@ -224,6 +224,7 @@ def test_search_and_retrieve_notes_are_printed(monkeypatch: pytest.MonkeyPatch) 
             Document(paper_key="doi:10.5555/d", status="abstract_only", text="t", route="abstract"),
         ),
         saved_texts=frozenset({"doi:10.5555/a"}),
+        index_notes=("screened on the start and end of each text: [Errno 2]",),
         retrieve_notes=("doi:10.5555/e: open_access_by_doi: no full text",),
     )
     capture_run(monkeypatch, lambda: RunResult(state, UsageReport(cap_usd=Decimal(1), agents={})))
@@ -234,6 +235,7 @@ def test_search_and_retrieve_notes_are_printed(monkeypatch: pytest.MonkeyPatch) 
     assert "Query: rag maintenance\nQuery: condition monitoring llm" in result.stderr
     assert "Full text: 3 papers (arxiv 2, pmc_by_pmid 1), 1 saved by earlier runs" in result.stderr
     assert "No full text: doi:10.5555/e: open_access_by_doi: no full text" in result.stderr
+    assert "Passages: screened on the start and end of each text: [Errno 2]" in result.stderr
 
 
 def test_budget_stop_writes_partial_report(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

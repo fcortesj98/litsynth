@@ -1,7 +1,8 @@
 """Wire the pipeline nodes into a LangGraph graph.
 
-``search → dedupe → prefilter → enrich → screen_abstract → retrieve → screen_full →
-extract → synthesize → verify``. After every node, a run that was stopped (budget) goes to ``END``.
+``search → dedupe → recall → prefilter → enrich → screen_abstract → retrieve → index →
+screen_full → extract → synthesize → verify``. After every node, a run that was stopped (budget)
+goes to ``END``.
 """
 
 from itertools import pairwise
@@ -15,6 +16,7 @@ from litsynth.agents.pipeline import ScreeningSettings
 from litsynth.agents.stages import StageName
 from litsynth.graph.nodes import PipelineNodes
 from litsynth.graph.state import RunState
+from litsynth.retrieval.excerpts import ExcerptMaker
 from litsynth.storage.memory import BriefMemory
 
 NODE_ORDER = (
@@ -25,6 +27,7 @@ NODE_ORDER = (
     "enrich",
     "screen_abstract",
     "retrieve",
+    "index",
     "screen_full",
     "extract",
     "synthesize",
@@ -43,10 +46,15 @@ def build_graph(
     agents: dict[StageName, Agent],
     screening: ScreeningSettings,
     memory: BriefMemory | None = None,
+    excerpts: ExcerptMaker | None = None,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:
-    """Compile the pipeline graph for one run's agents. Without ``memory``, every paper is new."""
+    """Compile the pipeline graph for one run's agents.
+
+    Without ``memory``, every paper is new. Without ``excerpts``, the full-text pass reads the
+    beginning and the end of each text.
+    """
     graph = StateGraph(RunState)
-    for name, node in PipelineNodes(agents, screening, memory).all().items():
+    for name, node in PipelineNodes(agents, screening, memory, excerpts).all().items():
         graph.add_node(name, node)
     graph.add_edge(START, NODE_ORDER[0])
     for current, following in pairwise(NODE_ORDER):

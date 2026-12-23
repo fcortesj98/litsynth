@@ -54,6 +54,13 @@ class RunState(BaseModel):
     retrieve_notes: tuple[str, ...] = Field(
         default=(), description="Papers without full text and why, and routes left out."
     )
+    excerpts: dict[str, str] = Field(
+        default_factory=dict,
+        description="What the full-text pass reads of each paper, by key; others in part.",
+    )
+    index_notes: tuple[str, ...] = Field(
+        default=(), description="Why the passages could not be searched, if they could not."
+    )
     evidence: tuple[Evidence, ...] = ()
     report: Report | None = None
     stopped: StopReason | None = None

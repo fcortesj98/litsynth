@@ -33,6 +33,7 @@ from litsynth.core.errors import (
     LLMAuthenticationError,
     PipelineConfigError,
     RegistryError,
+    RetrievalError,
     ScreeningCoverageError,
     ScreeningError,
 )
@@ -46,6 +47,7 @@ from litsynth.llm.factory import ModelPricing, ResolvedModel
 from litsynth.llm.usage import UsageTracker
 from litsynth.sources import McpSourcePool
 from litsynth.sources.base import FULLTEXT
+from litsynth.testing.embedder import FakeEmbedder
 from litsynth.testing.fakes import fake_chat_model, token_usage
 
 REPO_CONFIG = Path(__file__).parents[3] / "config"
@@ -63,6 +65,14 @@ def own_data_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
 
 
+@pytest.fixture(autouse=True)
+def fake_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test downloads or runs the real embedding model."""
+    monkeypatch.setattr(
+        "litsynth.graph.runner.SentenceTransformerEmbedder", lambda config: FakeEmbedder()
+    )
+
+
 def registry_with(*extra: type[Any]) -> AgentRegistry:
     registry = AgentRegistry.from_config(REPO_CONFIG / "agents.yaml")
     for agent_cls in extra:
@@ -73,7 +83,7 @@ def registry_with(*extra: type[Any]) -> AgentRegistry:
 def config_dir(tmp_path: Path, screening: dict[str, Any] | None = None, **stages: str) -> Path:
     """A config directory using the stubs, with some stages or screening settings replaced."""
     tmp_path.mkdir(parents=True, exist_ok=True)
-    for name in ("models.yaml", "agents.yaml"):
+    for name in ("models.yaml", "agents.yaml", "retrieval.yaml"):
         shutil.copy(REPO_CONFIG / name, tmp_path / name)
     lines = ["stages:"] + [f"  {k}: {v}" for k, v in (STUB_STAGES | stages).items()]
     if screening:
@@ -856,3 +866,87 @@ async def test_texts_that_cannot_be_saved_are_still_used(
     state = await text_run(tmp_path, make_papers(1))
     assert state.retrieve_notes == ("the full texts were not saved for later runs: disk full",)
     assert [d.status for d in state.documents] == ["full_text"]
+
+
+# --- excerpts of the full texts -------------------------------------------------------------
+
+
+class LongTextRetrieve(BaseAgent[RetrieveInput, RetrieveOutput]):
+    name = "long_text_retrieve"
+    description = "A long text whose middle answers the brief."
+
+    async def run(self, data: RetrieveInput) -> RetrieveOutput:
+        filler = "Nothing to see here at all. " * 600
+        text = f"{filler}\n\nRAG is used in maintenance to find manuals.\n\n{filler}".strip()
+        return RetrieveOutput(
+            documents=tuple(
+                Document(paper_key=p.key, status="full_text", text=text, route="arxiv")
+                for p in data.papers
+            )
+        )
+
+
+class ReadingScreen(StubScreen):
+    name = "reading_screen"
+    read: ClassVar[list[str | None]] = []
+
+    async def run(self, data: ScreenInput) -> ScreenOutput:
+        if data.stage == "full":
+            type(self).read += [item.text for item in data.items]
+        return await super().run(data)
+
+
+async def excerpt_run(tmp_path: Path) -> RunState:
+    ListSearch.papers = make_papers(2)
+    ReadingScreen.read = []
+    result = await run_pipeline(
+        BRIEF,
+        settings=SETTINGS,
+        config_dir=config_dir(
+            tmp_path / "config",
+            search="list_search",
+            screen="reading_screen",
+            retrieve="long_text_retrieve",
+        ),
+        registry=registry_with(ListSearch, ReadingScreen, LongTextRetrieve),
+    )
+    return result.state
+
+
+async def test_the_full_text_pass_reads_the_closest_passages(tmp_path: Path) -> None:
+    state = await excerpt_run(tmp_path)
+    assert len(ReadingScreen.read) == 2
+    for text in ReadingScreen.read:
+        assert text is not None
+        assert "RAG is used in maintenance to find manuals." in text
+        assert len(text) <= 12_000
+    assert state.index_notes == ()
+    assert SETTINGS.passages_path.exists()
+    # The documents keep the whole text for the later stages.
+    assert all(len(d.text or "") > 30_000 for d in state.documents)
+
+
+async def test_without_an_index_the_run_goes_on_with_the_whole_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*args: Any) -> None:
+        raise RetrievalError("no model")
+
+    monkeypatch.setattr("litsynth.graph.runner.open_index", fail)
+    state = await excerpt_run(tmp_path)
+    assert state.index_notes == ("screened on the start and end of each text: no model",)
+    assert [len(text or "") > 30_000 for text in ReadingScreen.read] == [True, True]
+    assert len(state.papers_with("accepted")) == 2
+
+
+async def test_an_invalid_retrieval_config_stops_the_run_first(tmp_path: Path) -> None:
+    config = config_dir(tmp_path / "config", search="list_search", screen="key_screen")
+    (config / "retrieval.yaml").write_text("unknown: 1")
+    with pytest.raises(RetrievalError, match="invalid retrieval config"):
+        await run_pipeline(
+            BRIEF,
+            settings=SETTINGS,
+            config_dir=config,
+            registry=registry_with(ListSearch, KeyScreen),
+        )
+    assert not SETTINGS.registry_path.exists()

@@ -8,13 +8,19 @@ import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from litsynth.core.models import Paper
 from litsynth.retrieval.config import Ranking, RetrievalConfig
 from litsynth.retrieval.embedder import Embedder
 from litsynth.retrieval.fusion import fuse, places
 from litsynth.retrieval.passages import Passage, split_passages
-from litsynth.storage.passages import PassageFilter, PassageRow, PassageStore
+from litsynth.storage.passages import (
+    LancePassageStore,
+    PassageFilter,
+    PassageRow,
+    PassageStore,
+)
 from litsynth.storage.registry import PaperRegistry, TextInfo
 
 #: Change it when passages are split or described in another way: the index is then rebuilt.
@@ -26,6 +32,16 @@ def signature(config: RetrievalConfig, embedder: Embedder) -> str:
     """Says how passages and vectors were made. Another signature means another index."""
     sizes = config.passages
     return f"v{_LAYOUT_VERSION} {embedder.name} {sizes.max_tokens}/{sizes.overlap_tokens}"
+
+
+def open_index(
+    registry: PaperRegistry, path: Path, embedder: Embedder, config: RetrievalConfig
+) -> "PassageIndex":
+    """The index of the texts in ``registry``, kept in the folder ``path``."""
+    store = LancePassageStore(
+        path, signature=signature(config, embedder), hnsw_above=config.search.hnsw_above
+    )
+    return PassageIndex(registry, store, embedder, config)
 
 
 @dataclass(frozen=True, slots=True)

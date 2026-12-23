@@ -15,7 +15,6 @@ from litsynth.agents.llm_screen import SYSTEM_PROMPT, LlmScreen
 from litsynth.agents.llm_screen.parse import parse_batch
 from litsynth.agents.llm_screen.prompt import (
     MAX_ABSTRACT_CHARS,
-    MAX_TEXT_CHARS,
     TEXT_HEAD_CHARS,
     document_block,
     excerpt,
@@ -27,6 +26,7 @@ from litsynth.core.models import Author, Paper, PaperIds, ResearchBrief
 from litsynth.core.settings import Settings
 from litsynth.llm.factory import ModelPricing
 from litsynth.llm.usage import UsageTracker
+from litsynth.screening.models import MAX_EXCERPT_CHARS
 from litsynth.testing.fakes import fake_chat_model, token_usage
 
 BRIEF = ResearchBrief(
@@ -137,12 +137,12 @@ def test_document_block_with_little_metadata() -> None:
 
 def test_excerpt_keeps_the_beginning_and_the_end() -> None:
     assert excerpt("  short text  ") == "short text"
-    text = "h" * TEXT_HEAD_CHARS + "m" * 5_000 + "t" * (MAX_TEXT_CHARS - TEXT_HEAD_CHARS)
+    text = "h" * TEXT_HEAD_CHARS + "m" * 5_000 + "t" * (MAX_EXCERPT_CHARS - TEXT_HEAD_CHARS)
     cut = excerpt(text)
     head, gap, tail = cut.split("\n")
     assert head == "h" * TEXT_HEAD_CHARS
     assert gap == "[... 5000 characters omitted ...]"
-    assert tail == "t" * (MAX_TEXT_CHARS - TEXT_HEAD_CHARS)
+    assert tail == "t" * (MAX_EXCERPT_CHARS - TEXT_HEAD_CHARS)
 
 
 def test_user_message_has_the_brief_the_pass_and_the_labels() -> None:
