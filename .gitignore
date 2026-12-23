@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 CLAUDE.local.md
+config/brief.yaml
 
 # Python
 __pycache__/

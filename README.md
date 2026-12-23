@@ -26,14 +26,26 @@ See the [roadmap](docs/ROADMAP.md) and the [architecture](docs/ARCHITECTURE.md).
 
 ## Usage
 
-The pipeline runs end to end today with placeholder agents (fictional papers, no LLM calls);
-real agents replace them phase by phase.
+Search, screening and full-text retrieval use real sources and your LLM. Extraction, synthesis
+and verification are still placeholders; real agents replace them phase by phase.
+
+Describe your topic once in a brief file, then run it:
 
 ```bash
 uv sync
-uv run litsynth run "How is retrieval-augmented generation used in industrial maintenance?"   --subject "RAG" --domain "industrial maintenance" --since 2020-01-01   -i "peer-reviewed or preprint" -x "medical applications" --out report.md
+cp config/brief.example.yaml config/brief.yaml   # then edit it: question, subject, domain, since
+uv run litsynth run --out report.md
 uv run litsynth agents           # enabled agents and the agent for each pipeline stage
 ```
+
+| Command | Brief used |
+|---|---|
+| `litsynth run` | `config/brief.yaml` |
+| `litsynth run --brief other.yaml` | `other.yaml`, e.g. one file per topic |
+| `litsynth run "A question" --subject ... --domain ...` | the question and options only; `brief.yaml` is not read |
+
+With a brief file, `--subject`, `--domain`, `--since`, `-i` (include) and `-x` (exclude) replace
+its fields for one run. `config/brief.yaml` is git-ignored, so your topic stays private.
 
 The Markdown report goes to stdout or `--out`. The screening summary and the LLM usage table
 go to stderr. `--cost-cap` overrides `LITSYNTH_RUN_COST_CAP_USD` for one run.
@@ -44,10 +56,12 @@ go to stderr. `--cost-cap` overrides `LITSYNTH_RUN_COST_CAP_USD` for one run.
 | 2 | Configuration error (`config/`, `.env` or options) |
 | 3 | Stopped by the cost cap; the partial report is still written |
 | 4 | The LLM endpoint rejected the API key |
-| 5 | A screening batch did not return one judgement per paper |
+| 5 | Screening failed: the model's answers for a batch could not be used |
+| 6 | No source could be searched |
 
-Configuration lives in `config/`: `agents.yaml` (enabled agents), `pipeline.yaml` (agent per
-stage, screening settings) and `models.yaml` (model per agent). See the
+Configuration lives in `config/`: `brief.yaml` (your topic), `agents.yaml` (enabled agents),
+`pipeline.yaml` (agent per stage, screening settings), `models.yaml` (model per agent) and
+`sources.yaml` (search sources and full-text routes). See the
 [screening method](docs/screening-method.md).
 
 ## Development

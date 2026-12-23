@@ -116,6 +116,10 @@ class ScreeningCoverageError(ScreeningError):
         )
 
 
+class BriefError(LitsynthError):
+    """The research brief file is missing, unreadable or invalid."""
+
+
 class PipelineConfigError(AgentError):
     """``config/pipeline.yaml`` is invalid, or names an agent that cannot serve its stage."""
 

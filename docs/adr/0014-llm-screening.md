@@ -38,4 +38,4 @@ that calls the model once per batch.
   missed. Phase 8 (chunking and retrieval) can replace the excerpt with the most relevant
   passages.
 - `stub_screen` stays available for offline runs and tests.
-- Screening quality is measured by a small golden set and eval (Phase 7b).
+- Screening quality is measured by a small golden set and eval (Phase 7c).

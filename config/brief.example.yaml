@@ -1,0 +1,23 @@
+# The research brief: what a run is about. Copy this file to config/brief.yaml and edit it,
+# then run `uv run litsynth run`. config/brief.yaml is git-ignored, so your topic stays private.
+#
+# Keep several topics in separate files and choose one with `--brief path/to/file.yaml`.
+# Command-line options (--subject, --domain, --since, -i, -x) replace the fields given here.
+
+# The research question. The only required field.
+question: How is retrieval-augmented generation used for industrial maintenance?
+
+# Short name of the subject. Used for the base search query and for screening.
+subject: retrieval-augmented generation
+
+# Application domain. Papers from another domain are screened out.
+domain: industrial maintenance
+
+# Only papers published since this date (YYYY-MM-DD). Remove the line for no limit.
+since: 2023-01-01
+
+# What to include and exclude, in plain words. Use [] for none.
+inclusion:
+  - peer-reviewed articles and preprints
+exclusion:
+  - medical applications
