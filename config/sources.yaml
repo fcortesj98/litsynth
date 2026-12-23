@@ -281,5 +281,6 @@ fulltext:
     server: paper_search
     tool: read_semantic_paper
     needs: [doi]
-    arguments: {paper_id: "DOI:{doi}", save_path: "{save_path}"}
+    # %3A is ":". The server names the PDF after paper_id, and Windows forbids ":" in file names.
+    arguments: {paper_id: "DOI%3A{doi}", save_path: "{save_path}"}
     rate_per_second: 1

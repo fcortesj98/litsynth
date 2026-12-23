@@ -4,6 +4,7 @@ Every node returns only the state fields it updates. A `BudgetExceededError` is 
 ``stopped`` so the run ends cleanly with its partial results; other errors propagate.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from functools import wraps
 from typing import Any, Protocol
@@ -30,7 +31,7 @@ from litsynth.agents.stages import (
 )
 from litsynth.core.dedupe import deduplicate
 from litsynth.core.errors import BudgetExceededError
-from litsynth.core.models import Document, Paper
+from litsynth.core.models import Document, Paper, ResearchBrief
 from litsynth.graph.state import RunState, StopReason
 from litsynth.screening.models import ScreeningDecision, ScreeningStage
 from litsynth.screening.rules import check_coverage, finalize, judge, prefilter
@@ -135,25 +136,59 @@ class PipelineNodes:
         stage: ScreeningStage,
         batch_size: int,
     ) -> dict[str, ScreeningDecision]:
-        """Screen ``items`` batch by batch, keeping finished batches in ``update`` as it goes."""
+        """Screen ``items`` in batches, up to ``concurrent_batches`` at a time.
+
+        After a failure (or a budget stop) no new batch starts. Batches already sent finish, and
+        their decisions are kept in ``update``; then the error is raised.
+        """
         decisions = dict(state.decisions)
         update["decisions"] = decisions
-        for batch in _batches(items, batch_size):
-            output = await self.agents["screen"](
-                ScreenInput(brief=state.brief, stage=stage, items=tuple(batch))
-            )
-            assert isinstance(output, ScreenOutput)  # noqa: S101
-            check_coverage([item.paper.key for item in batch], output.judgements)
-            by_key = {item.paper.key: item.paper for item in batch}
-            for judgement in output.judgements:
-                decisions[judgement.key] = judge(
-                    judgement,
-                    by_key[judgement.key],
-                    state.brief,
-                    stage=stage,
-                    extra_generic_subjects=self.screening.extra_generic_subjects,
-                )
+        limit = asyncio.Semaphore(self.screening.concurrent_batches)
+        halted = False
+
+        async def run(batch: Sequence[ScreenItem]) -> dict[str, ScreeningDecision]:
+            nonlocal halted
+            async with limit:
+                if halted:
+                    return {}
+                try:
+                    return await self._screen_batch(state.brief, stage, batch)
+                except Exception:
+                    halted = True
+                    raise
+
+        outcomes = await asyncio.gather(
+            *(run(batch) for batch in _batches(items, batch_size)), return_exceptions=True
+        )
+        errors: list[BaseException] = []
+        for outcome in outcomes:  # in batch order, whichever finished first
+            if isinstance(outcome, BaseException):
+                errors.append(outcome)
+            else:
+                decisions.update(outcome)
+        if errors:  # a real failure must not pass for a clean budget stop
+            raise next((e for e in errors if not isinstance(e, BudgetExceededError)), errors[0])
         return decisions
+
+    async def _screen_batch(
+        self, brief: ResearchBrief, stage: ScreeningStage, batch: Sequence[ScreenItem]
+    ) -> dict[str, ScreeningDecision]:
+        output = await self.agents["screen"](
+            ScreenInput(brief=brief, stage=stage, items=tuple(batch))
+        )
+        assert isinstance(output, ScreenOutput)  # noqa: S101
+        check_coverage([item.paper.key for item in batch], output.judgements)
+        by_key = {item.paper.key: item.paper for item in batch}
+        return {
+            judgement.key: judge(
+                judgement,
+                by_key[judgement.key],
+                brief,
+                stage=stage,
+                extra_generic_subjects=self.screening.extra_generic_subjects,
+            )
+            for judgement in output.judgements
+        }
 
     async def _screen_abstract(self, state: RunState, update: Update) -> Update:
         items = [ScreenItem(paper=p) for p in state.papers if p.key not in state.decisions]

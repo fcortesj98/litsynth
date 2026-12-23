@@ -18,6 +18,7 @@ stages:
 screening:
   abstract_batch_size: 20     # papers per model call on abstracts
   full_batch_size: 3          # papers per model call on full text
+  concurrent_batches: 5       # batches screened at once; lower it if your endpoint limits calls
   max_full_text: 30           # most papers whose full text is retrieved and re-screened
   title_rule: true            # pre-filter rejects errata/editorials by title (no abstract only)
   extra_generic_subjects: []  # extra words to drop from subjects, e.g. [maintenance]

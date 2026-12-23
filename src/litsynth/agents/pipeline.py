@@ -27,6 +27,9 @@ class ScreeningSettings(BaseModel):
 
     abstract_batch_size: int = Field(default=20, ge=1, le=200)
     full_batch_size: int = Field(default=3, ge=1, le=50)
+    concurrent_batches: int = Field(
+        default=5, ge=1, le=20, description="Most batches screened at the same time."
+    )
     max_full_text: int = Field(
         default=30, ge=0, description="Most papers whose full text is retrieved and re-screened."
     )
