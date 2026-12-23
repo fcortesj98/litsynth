@@ -30,7 +30,9 @@ Selected for the `retrieve` stage in `config/pipeline.yaml`.
   default) and each paper at most `PAPER_TIMEOUT_SECONDS` (180 s) over all routes.
 - A route that fails, times out or crashes only moves the paper on to the next route.
 - Routes whose server needs a missing key are noted as skipped.
-- Downloaded PDFs are kept under `LITSYNTH_DATA_DIR/fulltext`.
+- Downloaded PDFs are kept under `LITSYNTH_DATA_DIR/fulltext`. The graph saves the texts in the
+  registry and does not ask this agent for them again
+  ([ADR 0020](../../../../docs/adr/0020-saved-full-texts.md)).
 
 ## Tests
 

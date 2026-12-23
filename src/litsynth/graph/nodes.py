@@ -30,7 +30,7 @@ from litsynth.agents.stages import (
     VerifyOutput,
 )
 from litsynth.core.dedupe import deduplicate
-from litsynth.core.errors import BudgetExceededError
+from litsynth.core.errors import BudgetExceededError, RegistryError
 from litsynth.core.models import Document, Paper, ResearchBrief
 from litsynth.graph.state import RunState, StopReason
 from litsynth.screening.models import ScreeningDecision, ScreeningStage
@@ -223,29 +223,56 @@ class PipelineNodes:
         return update
 
     async def _retrieve(self, state: RunState, update: Update) -> Update:
-        """Full text for the best papers not tried yet, new ones first at the same score.
+        """Full text for the best papers left to judge, then for those accepted earlier.
 
-        At this point a ``no_pdf`` paper comes from an earlier run.
+        At this point a ``no_pdf`` or ``accepted`` paper comes from an earlier run. New papers go
+        first at the same score. Texts saved by earlier runs are not fetched again; the others
+        are saved as soon as they are here.
         """
-        waiting = [
-            p
-            for p in state.papers_with("shortlisted", "no_pdf")
-            if p.key not in state.full_text_tried
-        ]
-        shortlist = sorted(
+        to_judge = state.papers_with("shortlisted", "no_pdf")
+        accepted = state.papers_with("accepted")
+        saved = await self._saved_texts([*to_judge, *accepted])
+        waiting = [p for p in to_judge if p.key not in state.full_text_tried or p.key in saved]
+        judged_first = sorted(
             waiting, key=lambda p: (-state.decisions[p.key].relevance, p.key in state.earlier)
         )[: self.screening.max_full_text]
-        if not shortlist:
-            return {"documents": ()}
-        output = await self.agents["retrieve"](RetrieveInput(papers=tuple(shortlist)))
+        to_fetch = [p for p in judged_first if p.key not in saved]
+        # An accepted paper only needs its text for the extraction, so it takes the room left.
+        room = self.screening.max_full_text - len(judged_first)
+        to_fetch += [p for p in accepted if p.key not in saved][:room]
+        used = {p.key for p in (*judged_first, *accepted)}
+        documents = [document for key, document in saved.items() if key in used]
+        update["documents"] = tuple(documents)
+        update["saved_texts"] = frozenset(d.paper_key for d in documents)
+        if not to_fetch:
+            return update
+        output = await self.agents["retrieve"](RetrieveInput(papers=tuple(to_fetch)))
         assert isinstance(output, RetrieveOutput)  # noqa: S101
-        documents = tuple(d for d in output.documents if d.text is not None)
-        without_text = {p.key for p in shortlist} - {d.paper_key for d in documents}
-        return {
-            "documents": documents,
-            "retrieve_notes": output.notes,
+        fetched = [d for d in output.documents if d.text is not None]
+        without_text = {p.key for p in to_fetch} - {d.paper_key for d in fetched}
+        notes = (*output.notes, *await self._save_texts(to_fetch, fetched))
+        return update | {
+            "documents": (*documents, *fetched),
+            "retrieve_notes": notes,
             "full_text_tried": state.full_text_tried | without_text,
         }
+
+    async def _saved_texts(self, papers: Sequence[Paper]) -> dict[str, Document]:
+        if self.memory is None:
+            return {}
+        return await asyncio.to_thread(self.memory.texts, papers)
+
+    async def _save_texts(
+        self, papers: Sequence[Paper], documents: Sequence[Document]
+    ) -> tuple[str, ...]:
+        """Save new texts for later runs. A failure is a note: this run still has its texts."""
+        if self.memory is None:
+            return ()
+        try:
+            await asyncio.to_thread(self.memory.save_texts, papers, documents)
+        except RegistryError as error:
+            return (f"the full texts were not saved for later runs: {error}",)
+        return ()
 
     async def _screen_full(self, state: RunState, update: Update) -> Update:
         texts = {d.paper_key: d.text for d in state.documents}

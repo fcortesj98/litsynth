@@ -48,6 +48,9 @@ class RunState(BaseModel):
     documents: tuple[Document, ...] = Field(
         default=(), description="Text for included papers (retrieved, or the abstract)."
     )
+    saved_texts: frozenset[str] = Field(
+        default=frozenset(), description="Keys of papers whose full text an earlier run saved."
+    )
     retrieve_notes: tuple[str, ...] = Field(
         default=(), description="Papers without full text and why, and routes left out."
     )

@@ -6,12 +6,14 @@ is the same work as a stored one if they share any canonical identifier, or fail
 they pass the title rule (`litsynth.core.dedupe.is_title_match`). See ADR 0003 for the schema.
 
 It also keeps, per research brief, the screening decision of each paper and the queries already run
-(ADR 0018). `litsynth.storage.memory.BriefMemory` uses them so later runs add to earlier ones.
+(ADR 0018), and the full text of papers, whatever the brief (ADR 0020).
+`litsynth.storage.memory.BriefMemory` uses them so later runs add to earlier ones.
 
 The API is synchronous (stdlib ``sqlite3``). Async callers use ``asyncio.to_thread``; a lock
 serializes access, so one registry can be shared between threads.
 """
 
+import json
 import logging
 import sqlite3
 import threading
@@ -29,7 +31,7 @@ from pydantic import ValidationError
 from litsynth.core.dedupe import is_title_match, merge_papers
 from litsynth.core.errors import RegistryError
 from litsynth.core.ids import normalize_title
-from litsynth.core.models import Paper, PaperIds
+from litsynth.core.models import Paper, PaperIds, ParsedText
 from litsynth.screening.models import ScreeningDecision
 
 logger = logging.getLogger(__name__)
@@ -84,6 +86,16 @@ _MIGRATIONS: tuple[str, ...] = (
         UNIQUE (brief_key, agent, text)
     );
     """,
+    """
+    CREATE TABLE texts (
+        paper_id    INTEGER PRIMARY KEY REFERENCES papers (paper_id),
+        route       TEXT NOT NULL,
+        text        TEXT NOT NULL,
+        layout_json TEXT NOT NULL,
+        saved_at    TEXT NOT NULL
+    );
+    CREATE INDEX texts_route ON texts (route);
+    """,
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
 
@@ -105,6 +117,24 @@ class StoredDecision:
     decision: ScreeningDecision
     had_abstract: bool
     full_text_tried: bool
+
+
+@dataclass(frozen=True, slots=True)
+class StoredText:
+    """A paper's full text with its sections and pages, and the route it came from."""
+
+    parsed: ParsedText
+    route: str
+
+
+@dataclass(frozen=True, slots=True)
+class TextInfo:
+    """A saved full text, without the text."""
+
+    title: str
+    route: str
+    characters: int
+    saved_at: datetime
 
 
 def _utc_now() -> datetime:
@@ -129,6 +159,8 @@ class PaperRegistry:
             raise RegistryError(f"cannot open paper registry at {location}: {error}") from error
         try:
             self._conn.execute("PRAGMA foreign_keys = ON")
+            # Deleted texts are overwritten in the file, not only marked as free space.
+            self._conn.execute("PRAGMA secure_delete = ON")
             if location != MEMORY:
                 self._conn.execute("PRAGMA journal_mode = WAL")
             self._migrate()
@@ -296,6 +328,76 @@ class PaperRegistry:
                     for text in texts
                 ],
             )
+
+    def texts(self, paper_ids: Iterable[int]) -> dict[int, StoredText]:
+        """The saved full texts of these papers, by ``paper_id``.
+
+        A text that this version of litsynth cannot read is left out, so it is fetched again.
+        """
+        found: dict[int, StoredText] = {}
+        with self._reading():
+            for paper_id in paper_ids:
+                row = self._conn.execute(
+                    "SELECT route, text, layout_json FROM texts WHERE paper_id = ?", (paper_id,)
+                ).fetchone()
+                if row is None:
+                    continue
+                route, text, layout = row
+                try:
+                    parsed = ParsedText.model_validate({"text": text, **json.loads(layout)})
+                except ValueError as error:
+                    logger.warning("ignoring the saved text of paper %s: %s", paper_id, error)
+                else:
+                    found[paper_id] = StoredText(parsed=parsed, route=route)
+        return found
+
+    def save_texts(self, texts: Mapping[int, StoredText]) -> None:
+        """Save full texts by ``paper_id``, replacing earlier ones."""
+        now = self._clock().isoformat()
+        with self._transaction():
+            self._conn.executemany(
+                "INSERT OR REPLACE INTO texts (paper_id, route, text, layout_json, saved_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                [
+                    (
+                        paper_id,
+                        stored.route,
+                        stored.parsed.text,
+                        stored.parsed.model_dump_json(exclude={"text"}),
+                        now,
+                    )
+                    for paper_id, stored in texts.items()
+                ],
+            )
+
+    def list_texts(self, route: str | None = None) -> list[TextInfo]:
+        """What full texts are saved, by route and title."""
+        with self._reading():
+            rows = self._conn.execute(
+                "SELECT data_json, route, length(text), saved_at"
+                " FROM texts JOIN papers USING (paper_id) WHERE ? IS NULL OR route = ?",
+                (route, route),
+            ).fetchall()
+        found = [
+            TextInfo(
+                title=Paper.model_validate_json(paper).title,
+                route=stored_route,
+                characters=int(characters),
+                saved_at=datetime.fromisoformat(saved_at),
+            )
+            for paper, stored_route, characters, saved_at in rows
+        ]
+        return sorted(found, key=lambda info: (info.route, info.title.casefold()))
+
+    def delete_texts(self, route: str | None = None) -> int:
+        """Delete the saved full texts, of one route or all, and return how many there were."""
+        with self._transaction():
+            deleted = self._conn.execute(
+                "DELETE FROM texts WHERE ? IS NULL OR route = ?", (route, route)
+            ).rowcount
+        with self._reading():  # the write-ahead log still holds copies until it is emptied
+            self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+        return deleted
 
     def new_in_run(self, run_id: str) -> list[Paper]:
         """Papers first seen in ``run_id``, in the order they were recorded."""
