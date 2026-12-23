@@ -89,6 +89,8 @@ servers:
 
 # Placeholders in arguments: {text}, {text_terms} (its keywords joined by AND), {limit}, {since},
 # {since_year}. An argument that uses a date placeholder is left out when the run has no --since.
+# `dated_arguments` replace the arguments of the same name when the run has a --since, for tools
+# whose only date filter is their query syntax.
 sources:
   openalex:
     server: paper_search
@@ -136,24 +138,28 @@ sources:
       limit: "{limit}"
       output_format: json
       filters: "year:{since_year}-"
-      options: no_relax       # exact query only, no automatic broadening
-    max_limit: 100
+      # no_relax: exact query only, no automatic broadening. full_records: whole abstracts, not
+      # the first 400 characters. The server rejects a space after the comma.
+      options: no_relax,full_records
+    max_limit: 60             # full records: more could pass the server's 500,000-character cap
     id_type: pmid
-    fields: {id: pmid, abstract: abstract_snippet, authors: first_author, publication_type: article_type}
+    fields:
+      id: identifiers.pmid
+      doi: identifiers.doi
+      url: urls.pubmed
+      publication_type: article_type
+      is_open_access: open_access.is_oa
     rate_per_second: 3        # NCBI allows 3 requests per second without an API key
   europe_pmc:
-    server: pubmed_search
-    tool: unified_search
-    arguments:
-      query: "{text}"
-      sources: europe_pmc
-      limit: "{limit}"
-      output_format: json
-      filters: "year:{since_year}-"
-      options: no_relax
+    # Not pubmed_search: its Europe PMC results have no abstract. These have no journal name.
+    server: paper_search
+    tool: search_europepmc
+    arguments: {query: "{text}", max_results: "{limit}"}
+    dated_arguments: {query: "({text}) AND FIRST_PDATE:[{since} TO 3000-12-31]"}
+    error_log: "Europe PMC search request error|Unexpected error in Europe PMC search"
     max_limit: 100
     id_type: pmid
-    fields: {id: pmid, abstract: abstract_snippet, authors: first_author, publication_type: article_type}
+    fields: {is_open_access: extra.is_open_access}
     rate_per_second: 3
   google_scholar:
     server: serpapi

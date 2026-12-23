@@ -16,7 +16,8 @@ latest one when this was written):
 | crossref | one retry on 429, then empty list, error on stderr | found in stderr |
 | semantic_scholar | tool error; unexpected failures give an empty list and a line on stderr | tool error, or found in stderr |
 | arxiv | tool error for 429 and 406; empty list and **no trace** for lasting 5xx, other statuses and network errors | the note on an empty answer says so |
-| pubmed, europe_pmc (pubmed-search-mcp) | tool error | already reported |
+| europe_pmc | empty list, error on stderr | found in stderr |
+| pubmed (pubmed-search-mcp) | tool error | already reported |
 
 The server sends no MCP log messages, so stderr is the only signal.
 

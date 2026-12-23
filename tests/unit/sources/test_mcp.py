@@ -126,6 +126,23 @@ async def test_pool_searches_and_parses() -> None:
     ]
 
 
+async def test_dated_arguments_apply_only_to_searches_with_a_date() -> None:
+    spec = {
+        "tool": "search_fake",
+        "arguments": {"query": "{text}", "max_results": "{limit}"},
+        "dated_arguments": {"query": "({text}) AND DATE:[{since} TO 3000-12-31]"},
+    }
+    async with McpSourcePool(config(fake=spec), environ={}, open_session=opener()) as pool:
+        await pool.sources["fake"].search(SourceQuery(text="rag", limit=2))
+        dated = SourceQuery(text="rag", since=date(2023, 1, 1), limit=2)
+        await pool.sources["fake"].search(dated)
+    assert [arguments["query"] for _, arguments in calls] == [
+        "rag",
+        "(rag) AND DATE:[2023-01-01 TO 3000-12-31]",
+    ]
+    assert calls[1][1]["max_results"] == 2
+
+
 async def test_results_path_and_max_limit() -> None:
     spec = {
         "tool": "search_wrapped",

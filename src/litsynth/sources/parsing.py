@@ -90,7 +90,8 @@ def _decode(value: Any) -> Any:
 
 
 def extract_records(result: CallToolResult, results_path: str | None = None) -> list[Any]:
-    """The records in a tool result. Raises `ToolResultError` if there is no list.
+    """The records in a tool result. Raises `ToolResultError` if there is no list, or if the
+    server says it cut the list to fit its size limit (``"status": "truncated"``).
 
     ``results_path`` (dotted) names the list when it is not under a usual key.
     """
@@ -106,6 +107,8 @@ def extract_records(result: CallToolResult, results_path: str | None = None) -> 
         elif not texts:
             data = []
     data = _decode(data)
+    if isinstance(data, Mapping) and data.get("status") == "truncated":
+        raise ToolResultError("the answer was too long and the server cut it; lower `max_limit`")
     if results_path is not None:
         found = lookup(data, results_path) if isinstance(data, Mapping) else None
         if isinstance(found, list):

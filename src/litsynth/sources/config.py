@@ -113,6 +113,10 @@ class SourceConfig(SourceSettings):
             "Tool arguments; strings may use {text}, {text_terms}, {limit}, {since}, {since_year}."
         )
     )
+    dated_arguments: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Arguments that replace those of the same name when the search has a date.",
+    )
     id_type: IdType | None = Field(
         default=None, description="What kind of identifier the record's ID field holds."
     )
@@ -146,7 +150,8 @@ class SourceConfig(SourceSettings):
     def _check_template(self) -> Self:
         check_tool(self.tool)
         try:
-            unknown = set(placeholders(self.arguments)) - PLACEHOLDERS
+            used = {*placeholders(self.arguments), *placeholders(self.dated_arguments)}
+            unknown = used - PLACEHOLDERS
         except ValueError as error:
             raise ValueError(f"invalid argument template: {error}") from error
         try:

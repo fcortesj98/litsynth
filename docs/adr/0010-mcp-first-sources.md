@@ -30,8 +30,10 @@ writing our own clients repeats their work and makes every new source a code cha
   record list sits (`results_path`) and the most results its tool accepts (`max_limit`).
   Shipped:
   - [pubmed-search-mcp](https://github.com/u9401066/pubmed-search-mcp) (Apache-2.0, `uvx`,
-    pinned) for PubMed and Europe PMC, through its `unified_search` tool with JSON output. They
-    are biomedical, so they add little to engineering questions; disable them in YAML if so.
+    pinned) for PubMed, through its `unified_search` tool with JSON output and full records
+    (the default ones cut abstracts to 400 characters). Europe PMC is searched through
+    paper-search-mcp, because `unified_search` returns no abstract for it. Both are biomedical,
+    so they add little to engineering questions; disable them in YAML if so.
   - Google Scholar through SerpApi's official hosted MCP server, used only when
     `SERPAPI_API_KEY` is set. The key goes in an `Authorization` header, never in the URL.
     SerpApi bills per successful search (the free plan has a monthly allowance), and one run
