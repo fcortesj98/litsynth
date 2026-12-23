@@ -65,6 +65,7 @@ cached system prompt on both passes ([ADR 0014](adr/0014-llm-screening.md)).
 | `litsynth.mcp_servers` | Custom FastMCP servers (the publisher TDM server, `litsynth-tdm`) | 5 |
 | `litsynth.storage` | SQLite paper registry and the vector store interface | 1, 8 |
 | `litsynth.output` | Report rendering (Markdown now; BibTeX, PDF and docx in Phase 12) | 3, 12 |
+| `litsynth.evals` | Golden sets, the collector of papers to label, and the screening scores | 7 |
 | `litsynth.cli` | Command-line entry point: `litsynth run`, `litsynth agents` | 3 |
 
 ## 4. Agent contract and plug-in model — *current (Phase 2)*
@@ -232,6 +233,11 @@ See [ADR 0011](adr/0011-fulltext-routes.md).
 
 Coverage on `src/` must stay at or above 85% (enforced in CI). Recorded fixtures live in
 `tests/fixtures/`.
+
+Screening quality is measured on golden sets: a brief plus papers labelled by a person, on any
+topic (`litsynth.evals`, [how to](../tests/evals/README.md)). The eval sends them through the
+pipeline's own pre-filter and abstract pass and reports precision, recall and disagreements.
+Sets are private by default (`data/golden/`).
 
 ## 12. Extension points and open questions
 
