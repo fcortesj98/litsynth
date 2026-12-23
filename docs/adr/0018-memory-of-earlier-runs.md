@@ -1,6 +1,7 @@
 # 0018. Memory of earlier runs
 
-- **Status:** accepted; adds to the schema of [ADR 0003](0003-paper-registry-storage.md)
+- **Status:** accepted; adds to the schema of [ADR 0003](0003-paper-registry-storage.md); full texts
+  are now saved too ([ADR 0020](0020-saved-full-texts.md))
 - **Date:** 2026-12-23
 
 ## Context

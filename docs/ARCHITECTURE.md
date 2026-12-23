@@ -226,6 +226,9 @@ See [ADR 0011](adr/0011-fulltext-routes.md).
 - **Memory of earlier runs** (`litsynth.storage.memory.BriefMemory`): the registry also keeps the
   screening decision of each paper per brief, and the queries each search agent ran. A later run on
   the same brief judges only new papers, still lists the earlier ones, and searches with new queries ([ADR 0018](adr/0018-memory-of-earlier-runs.md)).
+- **Full texts** are kept in the registry with their sections, pages, route and date, one per paper
+  for all briefs, so none is downloaded twice. `litsynth texts` lists and deletes them
+  ([ADR 0020](adr/0020-saved-full-texts.md)).
 - **Vector store**: behind an interface, so the backend can change without touching agents.
 
 ## 10. Configuration and secrets — *current*
