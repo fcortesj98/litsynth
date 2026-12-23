@@ -36,7 +36,7 @@ from litsynth.core.errors import (
     ScreeningCoverageError,
     ScreeningError,
 )
-from litsynth.core.models import Paper, PaperIds, ResearchBrief
+from litsynth.core.models import Document, Paper, PaperIds, ResearchBrief
 from litsynth.core.settings import Settings
 from litsynth.graph import NODE_ORDER, RunState, build_agents, build_graph, run_pipeline
 from litsynth.graph.nodes import PipelineNodes
@@ -591,17 +591,42 @@ class KeyScreen(StubScreen):
         return await super().run(data)
 
 
+class FullTextRetrieve(BaseAgent[RetrieveInput, RetrieveOutput]):
+    """Finds a full text for every open-access paper, and records what it was asked for."""
+
+    name = "full_text_retrieve"
+    description = "Full text for open-access papers."
+    asked: ClassVar[list[str]] = []
+
+    async def run(self, data: RetrieveInput) -> RetrieveOutput:
+        type(self).asked += [p.key.rsplit(".", 1)[1] for p in data.papers]
+        return RetrieveOutput(
+            documents=tuple(
+                Document(paper_key=p.key, status="full_text", text="Whole text.", route="arxiv")
+                for p in data.papers
+                if p.is_open_access
+            )
+        )
+
+
 async def remembered_run(
-    tmp_path: Path, papers: tuple[Paper, ...], **options: Any
+    tmp_path: Path,
+    papers: tuple[Paper, ...],
+    *,
+    retrieve: str = "stub_retrieve",
+    **options: Any,
 ) -> tuple[RunState, list[tuple[str, str]]]:
     """One run that finds ``papers``: its state, and what was judged."""
     ListSearch.papers = papers
     KeyScreen.judged = []
+    FullTextRetrieve.asked = []
     result = await run_pipeline(
         options.pop("brief", BRIEF),
         settings=SETTINGS,
-        config_dir=config_dir(tmp_path / "config", search="list_search", screen="key_screen"),
-        registry=registry_with(ListSearch, KeyScreen),
+        config_dir=config_dir(
+            tmp_path / "config", search="list_search", screen="key_screen", retrieve=retrieve
+        ),
+        registry=registry_with(ListSearch, KeyScreen, FullTextRetrieve),
         **options,
     )
     assert result.memory_error is None
@@ -764,3 +789,70 @@ async def test_earlier_queries_reach_the_search_agents(tmp_path: Path, search: s
             registry=registry_with(HistorySearch, ListSearch, KeyScreen),
         )
     assert [g.get("history_search", ()) for g in HistorySearch.given] == [(), ("q1",), ("q1", "q2")]
+
+
+# --- saved full texts -----------------------------------------------------------------------
+
+
+async def text_run(tmp_path: Path, papers: tuple[Paper, ...], **options: Any) -> RunState:
+    state, _ = await remembered_run(tmp_path, papers, retrieve="full_text_retrieve", **options)
+    return state
+
+
+async def test_a_full_text_is_fetched_once(tmp_path: Path) -> None:
+    papers = make_papers(3)
+    first = await text_run(tmp_path, papers[:2])
+    assert (FullTextRetrieve.asked, first.saved_texts) == (["0", "1"], frozenset())
+
+    second = await text_run(tmp_path, papers)
+    assert FullTextRetrieve.asked == ["2"]
+    assert numbers(second.saved_texts) == {"0", "1"}
+    # The papers accepted earlier are extracted from their text, not from their abstract.
+    assert {d.route for d in second.documents} == {"arxiv"}
+    assert len(second.documents) == 3
+
+    third = await text_run(tmp_path, papers)
+    assert (FullTextRetrieve.asked, len(third.documents)) == ([], 3)
+
+
+async def test_saved_texts_are_used_for_another_brief_and_with_fresh(tmp_path: Path) -> None:
+    papers = make_papers(2)
+    await text_run(tmp_path, papers)
+    for options in ({"fresh": True}, {"brief": BRIEF.model_copy(update={"domain": "aviation"})}):
+        state = await text_run(tmp_path, papers, **options)
+        assert FullTextRetrieve.asked == []
+        assert KeyScreen.judged == [("abstract", n) for n in "01"] + [("full", n) for n in "01"]
+        assert len(state.papers_with("accepted")) == 2
+
+
+async def test_accepted_papers_without_a_saved_text_take_the_room_left(tmp_path: Path) -> None:
+    papers = make_papers(5)
+    await remembered_run(tmp_path, papers[:3])  # accepted, but the stub's texts are not saved
+    state = await text_run(tmp_path, papers, max_full_text=3)
+    assert FullTextRetrieve.asked == ["3", "4", "0"]
+    assert KeyScreen.judged == [("abstract", n) for n in "34"] + [("full", n) for n in "34"]
+    assert len(state.papers_with("accepted")) == 5
+    assert Counter(d.status for d in state.documents) == {"full_text": 3, "abstract_only": 2}
+
+
+async def test_a_text_saved_for_another_brief_settles_a_paper_without_one(tmp_path: Path) -> None:
+    paper = make_papers(1)[0]
+    closed = paper.model_copy(update={"is_open_access": False})
+    first = await text_run(tmp_path, (closed,))
+    assert len(first.papers_with("no_pdf")) == 1
+    await text_run(tmp_path, (paper,), brief=BRIEF.model_copy(update={"domain": "aviation"}))
+    state = await text_run(tmp_path, (closed,))
+    assert (FullTextRetrieve.asked, KeyScreen.judged) == ([], [("full", "0")])
+    assert len(state.papers_with("accepted")) == 1
+
+
+async def test_texts_that_cannot_be_saved_are_still_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*args: Any) -> None:
+        raise RegistryError("disk full")
+
+    monkeypatch.setattr("litsynth.graph.runner.BriefMemory.save_texts", fail)
+    state = await text_run(tmp_path, make_papers(1))
+    assert state.retrieve_notes == ("the full texts were not saved for later runs: disk full",)
+    assert [d.status for d in state.documents] == ["full_text"]

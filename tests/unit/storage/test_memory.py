@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from litsynth.core.errors import RegistryError
-from litsynth.core.models import Paper, PaperIds, ResearchBrief
+from litsynth.core.models import Document, Paper, PaperIds, ResearchBrief, Section
 from litsynth.screening.models import ScreeningDecision
 from litsynth.storage.memory import BriefMemory, brief_key
 from litsynth.storage.registry import PaperRegistry
@@ -101,3 +101,44 @@ def test_queries_are_kept_per_agent_and_brief(registry: PaperRegistry) -> None:
     assert memory.queries() == {"scholarly": ("b", "a", "c"), "web": ("w",)}
     other = BRIEF.model_copy(update={"domain": "aviation"})
     assert BriefMemory(registry, other).queries() == {}
+
+
+def full_text(key: str, route: str = "arxiv") -> Document:
+    section = Section(title="Results", kind="results", level=1, start=0, end=11)
+    return Document(
+        paper_key=key,
+        status="full_text",
+        text="Results: 42",
+        route=route,
+        sections=(section,),
+        page_starts=(0,),
+    )
+
+
+def test_texts_are_shared_between_briefs(registry: PaperRegistry) -> None:
+    known, other = paper(doi="10.5555/a"), paper("Another Work", doi="10.5555/b")
+    memory = BriefMemory(registry, BRIEF)
+    memory.save_texts([known, other], [full_text(known.key, "wiley_tdm")])
+
+    # The same work, found later with one more identifier.
+    again = paper(doi="10.5555/a", pmid="1")
+    later = BriefMemory(registry, ResearchBrief(question="Something else?"))
+    assert later.texts([again, other, paper("Never Seen")]) == {
+        again.key: full_text(again.key, "wiley_tdm")
+    }
+
+
+def test_only_full_texts_are_saved(registry: PaperRegistry) -> None:
+    known = paper(doi="10.5555/a")
+    abstract = Document(paper_key=known.key, status="abstract_only", text="Text.", route="stub")
+    BriefMemory(registry, BRIEF).save_texts([known], [abstract])
+    assert registry.list_texts() == []
+    assert not registry.seen(known)
+
+
+def test_texts_and_decisions_belong_to_one_run(registry: PaperRegistry) -> None:
+    known = paper(doi="10.5555/a")
+    memory = BriefMemory(registry, BRIEF)
+    memory.save_texts([known], [full_text(known.key)])
+    memory.save([known], {known.key: decision(known.key, "accepted")}, [], {})
+    assert registry._conn.execute("SELECT count(*) FROM runs").fetchone() == (1,)

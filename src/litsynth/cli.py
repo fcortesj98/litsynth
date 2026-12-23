@@ -1,4 +1,4 @@
-"""Command-line interface: ``litsynth run`` and ``litsynth agents``.
+"""Command-line interface: ``litsynth run``, ``litsynth agents`` and ``litsynth texts``.
 
 The report goes to stdout (or ``--out``); progress, the screening summary and the usage table
 go to stderr, so ``litsynth run "..." > report.md`` works.
@@ -13,6 +13,7 @@ import contextlib
 import io
 import sys
 from collections import Counter
+from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from enum import IntEnum
@@ -44,6 +45,7 @@ from litsynth.core.settings import Settings, load_settings
 from litsynth.graph.runner import RunResult, run_pipeline
 from litsynth.llm.usage import UsageReport
 from litsynth.output.markdown import render_markdown
+from litsynth.storage.registry import PaperRegistry, TextInfo
 
 app = typer.Typer(
     name="litsynth",
@@ -273,7 +275,9 @@ def run(
     routes = Counter(d.route for d in result.state.documents if d.status == "full_text")
     if routes:
         by_route = ", ".join(f"{route} {n}" for route, n in routes.most_common())
-        err.print(f"Full text: {routes.total()} papers ({by_route})", highlight=False)
+        saved = len(result.state.saved_texts & {d.paper_key for d in result.state.documents})
+        reused = f", {saved} saved by earlier runs" if saved else ""
+        err.print(f"Full text: {routes.total()} papers ({by_route}){reused}", highlight=False)
     for note in result.state.retrieve_notes:
         err.print(f"[yellow]No full text:[/] {note}", highlight=False)
     if result.memory_error is not None:
@@ -285,6 +289,63 @@ def run(
     if result.stopped is not None:
         err.print(f"[bold yellow]Stopped early:[/] {result.stopped.message}", highlight=False)
         raise typer.Exit(Exit.BUDGET)
+
+
+def texts_table(texts: Sequence[TextInfo]) -> Table:
+    """How many texts each route saved, and since when."""
+    table = Table(title="Saved full texts", title_justify="left")
+    for column in ("Route", "Papers", "Characters", "Oldest"):
+        table.add_column(column, justify="right" if column in ("Papers", "Characters") else "left")
+    for route in sorted({info.route for info in texts}):
+        group = [info for info in texts if info.route == route]
+        table.add_row(
+            route,
+            str(len(group)),
+            f"{sum(info.characters for info in group):,}",
+            min(info.saved_at for info in group).date().isoformat(),
+        )
+    return table
+
+
+@app.command()
+def texts(
+    route: Annotated[
+        str | None,
+        typer.Option(help="Only texts from this route, e.g. elsevier_tdm; lists their titles."),
+    ] = None,
+    delete: Annotated[
+        bool, typer.Option("--delete", help="Delete the texts, after asking.")
+    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Delete without asking.")] = False,
+) -> None:
+    """List the full texts saved by earlier runs, or delete them.
+
+    Deleting texts keeps the papers and their decisions. PDFs downloaded from open-access sites
+    stay in the fulltext folder of the data directory.
+    """
+    path = _settings(None).registry_path
+    if not path.exists():
+        typer.echo("No saved full texts.")
+        return
+    try:
+        with PaperRegistry(path) as registry:
+            found = registry.list_texts(route)
+            if not found:
+                typer.echo(
+                    f"No saved full texts from {route}." if route else "No saved full texts."
+                )
+                return
+            console = Console()
+            console.print(texts_table(found))
+            if route is not None:
+                for info in found:
+                    console.print(f"- {info.title}", highlight=False, markup=False)
+            if delete:
+                if not yes:
+                    typer.confirm(f"Delete these {len(found)} texts?", abort=True)
+                typer.echo(f"Deleted {registry.delete_texts(route)} texts.")
+    except RegistryError as error:
+        raise _fail(str(error), Exit.CONFIG) from None
 
 
 @app.command()
