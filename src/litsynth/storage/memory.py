@@ -1,0 +1,122 @@
+"""What earlier runs decided for one research brief, so a run adds to them (ADR 0018).
+
+`BriefMemory` sits between the graph and the `PaperRegistry`. After the search, `recall` finds
+the papers already judged for the same brief; at the end of the run, `save` stores every paper
+and decision. Plain Python, no LLM.
+"""
+
+import hashlib
+import json
+from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass
+
+from litsynth.core.dedupe import merge_papers
+from litsynth.core.models import Paper, ResearchBrief
+from litsynth.screening.models import ScreeningDecision
+from litsynth.storage.registry import PaperRegistry, StoredDecision
+
+
+def brief_key(brief: ResearchBrief) -> str:
+    """The same for two briefs only if every field is the same.
+
+    Unset fields are left out, so adding an optional field to `ResearchBrief` keeps old keys.
+    """
+    data = brief.model_dump(mode="json", exclude_defaults=True)
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class Recalled:
+    """This run's papers together with what earlier runs decided. Sets hold paper keys."""
+
+    papers: tuple[Paper, ...]
+    decisions: dict[str, ScreeningDecision]
+    #: Papers whose outcome an earlier run already reported.
+    earlier: frozenset[str]
+    full_text_tried: frozenset[str]
+
+
+class BriefMemory:
+    """The saved papers and decisions of one brief.
+
+    With ``fresh``, earlier decisions are ignored: every paper found, and every paper earlier
+    runs kept or left for review, is judged again.
+    """
+
+    def __init__(
+        self, registry: PaperRegistry, brief: ResearchBrief, *, fresh: bool = False
+    ) -> None:
+        self._registry = registry
+        self._question = brief.question
+        self._key = brief_key(brief)
+        self._fresh = fresh
+
+    def recall(self, papers: Iterable[Paper]) -> Recalled:
+        """``papers`` merged with their stored versions, then the papers earlier runs kept."""
+        found = list(papers)
+        stored = self._registry.decisions(self._key)
+        merged: dict[str, Paper] = {}
+        judged: dict[str, StoredDecision] = {}
+
+        def add(paper: Paper, earlier: StoredDecision | None) -> None:
+            if paper.key in merged:  # two records that turn out to be one paper
+                paper = merge_papers([merged[paper.key], paper])
+            merged[paper.key] = paper
+            if earlier is not None:
+                judged.setdefault(paper.key, earlier)
+
+        seen: set[int] = set()
+        for paper, match in zip(found, self._registry.match(found), strict=True):
+            if match is None:
+                add(paper, None)
+            else:
+                paper_id, known = match
+                seen.add(paper_id)
+                add(merge_papers([known, paper]), stored.get(paper_id))
+        for paper_id, earlier in stored.items():
+            if paper_id not in seen and earlier.decision.status != "rejected":
+                add(earlier.paper, earlier)
+
+        reusable = {
+            key: earlier.decision.model_copy(update={"key": key})
+            for key, earlier in judged.items()
+            if not self._fresh and not _outdated(earlier, merged[key])
+        }
+        return Recalled(
+            papers=tuple(merged.values()),
+            decisions=reusable,
+            # A shortlisted paper comes from a run that stopped before reporting it.
+            earlier=frozenset(k for k, e in judged.items() if e.decision.status != "shortlisted"),
+            full_text_tried=frozenset(
+                k for k, e in judged.items() if k in reusable and e.full_text_tried
+            ),
+        )
+
+    def save(
+        self,
+        papers: Iterable[Paper],
+        decisions: Mapping[str, ScreeningDecision],
+        full_text_tried: Collection[str],
+    ) -> None:
+        """Store the run's papers, and the decision on each one that has one."""
+        listed = list(papers)
+        run_id = self._registry.start_run(self._question)
+        rows: dict[int, StoredDecision] = {}
+        for paper, result in zip(listed, self._registry.record(listed, run_id), strict=True):
+            decision = decisions.get(paper.key)
+            if decision is not None:
+                row = StoredDecision(
+                    paper=paper,
+                    decision=decision,
+                    had_abstract=bool(paper.abstract),
+                    full_text_tried=paper.key in full_text_tried or decision.stage == "full",
+                )
+                rows.setdefault(result.paper_id, row)
+        self._registry.save_decisions(self._key, run_id, rows)
+
+
+def _outdated(earlier: StoredDecision, paper: Paper) -> bool:
+    """An abstract is known now, and the decision was made without one."""
+    return bool(
+        paper.abstract and not earlier.had_abstract and earlier.decision.stage == "abstract"
+    )

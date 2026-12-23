@@ -47,6 +47,11 @@ uv run litsynth agents           # enabled agents and the agent for each pipelin
 With a brief file, `--subject`, `--domain`, `--since`, `-i` (include) and `-x` (exclude) replace
 its fields for one run. `config/brief.yaml` is git-ignored, so your topic stays private.
 
+Runs on the same brief add up: papers already judged keep their decision, and the report lists the
+new papers first, then those of earlier runs. The papers are saved in `data/registry.sqlite3`. If
+any field of the brief changes, papers are judged again. Use `--fresh` to judge them again for the
+same brief, for example after changing the screening model.
+
 The Markdown report goes to stdout or `--out`. The screening summary and the LLM usage table
 go to stderr. `--cost-cap` overrides `LITSYNTH_RUN_COST_CAP_USD` for one run.
 

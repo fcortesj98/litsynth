@@ -34,6 +34,7 @@ from litsynth.core.errors import (
     BriefError,
     LLMAuthenticationError,
     LLMConfigError,
+    RegistryError,
     ScreeningError,
     SearchError,
     SourceConfigError,
@@ -187,6 +188,13 @@ def run(
         int | None,
         typer.Option(min=0, help="Most full texts to read (default: config/pipeline.yaml)."),
     ] = None,
+    fresh: Annotated[
+        bool,
+        typer.Option(
+            "--fresh",
+            help="Judge again the papers that earlier runs on the same brief already judged.",
+        ),
+    ] = False,
     out: Annotated[
         Path | None, typer.Option("--out", "-o", help="Write the report here, not to stdout.")
     ] = None,
@@ -230,9 +238,10 @@ def run(
                 config_dir=config_dir,
                 max_results=max_results,
                 max_full_text=max_full_text,
+                fresh=fresh,
             )
         )
-    except (AgentError, LLMConfigError, SourceConfigError) as error:
+    except (AgentError, LLMConfigError, RegistryError, SourceConfigError) as error:
         raise _fail(str(error), Exit.CONFIG) from None
     except SearchError as error:
         raise _fail(str(error), Exit.SEARCH) from None
@@ -255,6 +264,10 @@ def run(
         err.print(f"Query: {query}", highlight=False)
     for note in result.state.search_notes:
         err.print(f"[yellow]Search:[/] {note}", highlight=False)
+    if result.state.earlier:
+        known = len(result.state.earlier)
+        new = len(result.state.papers) - known
+        err.print(f"Memory: {known} papers from earlier runs, {new} new", highlight=False)
     for note in result.state.enrich_notes:
         err.print(f"[yellow]Abstracts:[/] {note}", highlight=False)
     routes = Counter(d.route for d in result.state.documents if d.status == "full_text")
@@ -263,6 +276,10 @@ def run(
         err.print(f"Full text: {routes.total()} papers ({by_route})", highlight=False)
     for note in result.state.retrieve_notes:
         err.print(f"[yellow]No full text:[/] {note}", highlight=False)
+    if result.memory_error is not None:
+        err.print(
+            f"[yellow]Not saved for later runs:[/] {escape(result.memory_error)}", highlight=False
+        )
     err.print(screening_table(result))
     err.print(usage_table(result.usage))
     if result.stopped is not None:

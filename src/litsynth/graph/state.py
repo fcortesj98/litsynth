@@ -35,6 +35,12 @@ class RunState(BaseModel):
     decisions: dict[str, ScreeningDecision] = Field(
         default_factory=dict, description="Screening decision per paper key."
     )
+    earlier: frozenset[str] = Field(
+        default=frozenset(), description="Keys of papers that an earlier run already reported."
+    )
+    full_text_tried: frozenset[str] = Field(
+        default=frozenset(), description="Keys of papers no full text was found for, in any run."
+    )
     documents: tuple[Document, ...] = Field(
         default=(), description="Text for included papers (retrieved, or the abstract)."
     )

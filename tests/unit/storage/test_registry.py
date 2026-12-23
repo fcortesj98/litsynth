@@ -9,7 +9,7 @@ import pytest
 
 from litsynth.core.errors import RegistryError
 from litsynth.core.models import Author, Paper, PaperIds
-from litsynth.storage.registry import SCHEMA_VERSION, PaperRegistry
+from litsynth.storage.registry import _MIGRATIONS, SCHEMA_VERSION, PaperRegistry
 
 
 def paper(title: str = "A Study", *, author: str = "Ada Lovelace", **fields: Any) -> Paper:
@@ -147,6 +147,22 @@ def test_file_database_persists_and_is_versioned(tmp_path: Path) -> None:
     with PaperRegistry(path) as reg:
         assert reg.schema_version == SCHEMA_VERSION
         assert reg.seen(p)
+
+
+def test_a_first_version_file_is_upgraded(tmp_path: Path) -> None:
+    path = tmp_path / "registry.sqlite3"
+    with sqlite3.connect(path) as conn:
+        conn.executescript(f"{_MIGRATIONS[0]} PRAGMA user_version = 1;")
+        conn.execute("INSERT INTO runs VALUES ('r', '2026-01-01', 'q')")
+        conn.execute(
+            "INSERT INTO papers VALUES (1, ?, 'a study', '2026-01-01', '2026-01-01', 'r')",
+            (paper().model_dump_json(),),
+        )
+    conn.close()
+    with PaperRegistry(path) as reg:
+        assert reg.schema_version == SCHEMA_VERSION
+        assert reg.seen(paper())
+        assert reg.decisions("any") == {}
 
 
 def test_newer_schema_is_rejected(tmp_path: Path) -> None:

@@ -5,14 +5,18 @@ which is what "only papers new since the last run" builds on. Matching follows A
 is the same work as a stored one if they share any canonical identifier, or failing that, if
 they pass the title rule (`litsynth.core.dedupe.is_title_match`). See ADR 0003 for the schema.
 
+It also keeps the screening decision of each paper per research brief (ADR 0018), which
+`litsynth.storage.memory.BriefMemory` uses so later runs don't judge the same papers again.
+
 The API is synchronous (stdlib ``sqlite3``). Async callers use ``asyncio.to_thread``; a lock
 serializes access, so one registry can be shared between threads.
 """
 
+import logging
 import sqlite3
 import threading
 import uuid
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -20,10 +24,15 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
+from pydantic import ValidationError
+
 from litsynth.core.dedupe import is_title_match, merge_papers
 from litsynth.core.errors import RegistryError
 from litsynth.core.ids import normalize_title
 from litsynth.core.models import Paper, PaperIds
+from litsynth.screening.models import ScreeningDecision
+
+logger = logging.getLogger(__name__)
 
 MEMORY = ":memory:"
 
@@ -54,6 +63,17 @@ _MIGRATIONS: tuple[str, ...] = (
     );
     CREATE INDEX paper_ids_paper_id ON paper_ids (paper_id);
     """,
+    """
+    CREATE TABLE decisions (
+        brief_key       TEXT NOT NULL,
+        paper_id        INTEGER NOT NULL REFERENCES papers (paper_id),
+        first_run_id    TEXT NOT NULL REFERENCES runs (run_id),
+        decision_json   TEXT NOT NULL,
+        had_abstract    INTEGER NOT NULL,
+        full_text_tried INTEGER NOT NULL,
+        PRIMARY KEY (brief_key, paper_id)
+    );
+    """,
 )
 SCHEMA_VERSION = len(_MIGRATIONS)
 
@@ -65,6 +85,16 @@ class RecordResult:
     paper_id: int
     paper: Paper
     is_new: bool
+
+
+@dataclass(frozen=True, slots=True)
+class StoredDecision:
+    """The decision on one paper for one brief, and what it was based on."""
+
+    paper: Paper
+    decision: ScreeningDecision
+    had_abstract: bool
+    full_text_tried: bool
 
 
 def _utc_now() -> datetime:
@@ -175,6 +205,61 @@ class PaperRegistry:
         with self._lock:
             return self._lookup(paper) is not None
 
+    def match(self, papers: Iterable[Paper]) -> list[tuple[int, Paper] | None]:
+        """The ``paper_id`` and stored version of each paper, or None for one never seen."""
+        with self._reading():
+            return [self._lookup(paper) for paper in papers]
+
+    def decisions(self, brief_key: str) -> dict[int, StoredDecision]:
+        """Decisions saved for a brief, by ``paper_id``, oldest paper first.
+
+        A decision that this version of litsynth cannot read is left out, so the paper is judged
+        again.
+        """
+        with self._reading():
+            rows = self._conn.execute(
+                "SELECT paper_id, data_json, decision_json, had_abstract, full_text_tried"
+                " FROM decisions JOIN papers USING (paper_id)"
+                " WHERE brief_key = ? ORDER BY paper_id",
+                (brief_key,),
+            ).fetchall()
+        found: dict[int, StoredDecision] = {}
+        for paper_id, paper, decision, had_abstract, tried in rows:
+            try:
+                found[int(paper_id)] = StoredDecision(
+                    paper=Paper.model_validate_json(paper),
+                    decision=ScreeningDecision.model_validate_json(decision),
+                    had_abstract=bool(had_abstract),
+                    full_text_tried=bool(tried),
+                )
+            except ValidationError as error:
+                logger.warning("ignoring the saved decision on paper %s: %s", paper_id, error)
+        return found
+
+    def save_decisions(
+        self, brief_key: str, run_id: str, decisions: Mapping[int, StoredDecision]
+    ) -> None:
+        """Save decisions by ``paper_id``, replacing earlier ones for the same brief."""
+        with self._transaction():
+            self._conn.executemany(
+                "INSERT INTO decisions (brief_key, paper_id, first_run_id, decision_json,"
+                " had_abstract, full_text_tried) VALUES (?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT (brief_key, paper_id) DO UPDATE SET"
+                " decision_json = excluded.decision_json, had_abstract = excluded.had_abstract,"
+                " full_text_tried = excluded.full_text_tried",
+                [
+                    (
+                        brief_key,
+                        paper_id,
+                        run_id,
+                        stored.decision.model_dump_json(),
+                        stored.had_abstract,
+                        stored.full_text_tried,
+                    )
+                    for paper_id, stored in decisions.items()
+                ],
+            )
+
     def new_in_run(self, run_id: str) -> list[Paper]:
         """Papers first seen in ``run_id``, in the order they were recorded."""
         with self._lock:
@@ -184,6 +269,14 @@ class PaperRegistry:
         return [Paper.model_validate_json(data) for (data,) in rows]
 
     # --- Internals ------------------------------------------------------------------------
+
+    @contextmanager
+    def _reading(self) -> Iterator[None]:
+        with self._lock:
+            try:
+                yield
+            except sqlite3.Error as error:
+                raise RegistryError(f"cannot read the paper registry: {error}") from error
 
     @contextmanager
     def _transaction(self) -> Iterator[None]:

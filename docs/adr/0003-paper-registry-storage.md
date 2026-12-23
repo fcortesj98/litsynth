@@ -1,6 +1,6 @@
 # 0003. Paper registry storage
 
-- **Status:** accepted
+- **Status:** accepted; schema extended by [ADR 0018](0018-memory-of-earlier-runs.md)
 - **Date:** 2026-12-03
 
 ## Context
