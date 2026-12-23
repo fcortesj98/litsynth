@@ -32,6 +32,8 @@ class SearchResults:
     notes: tuple[str, ...]
     #: The queries run, in order; each source ran a prefix of them.
     queries: tuple[str, ...]
+    #: The notes about sources that failed: papers may be missing because of them.
+    failures: tuple[str, ...] = ()
 
 
 def unique_queries(queries: Sequence[str]) -> tuple[str, ...]:
@@ -87,7 +89,10 @@ async def run_searches(
     if len(failed) == len(plan):
         reasons = "; ".join([*failed, *skipped]) or "no source is enabled"
         raise SearchError(f"no source could be searched ({reasons})")
-    return SearchResults(tuple(papers), (*failed, *partial, *skipped, *blocked, *empty), texts)
+    failures = (*failed, *partial)
+    return SearchResults(
+        tuple(papers), (*failures, *skipped, *blocked, *empty), texts, failures=failures
+    )
 
 
 def _queries_for(

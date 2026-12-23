@@ -10,7 +10,9 @@ Measures how well `llm_screen`'s shortlist matches a person's labels, on any top
    ```
 
    Add `--query "..."` (repeatable) to mix in near misses; a set of only good papers says
-   little about precision.
+   little about precision. Each query takes 50 results per source; the 20 papers are a random
+   sample of everything found, so a lower `--per-query` gives more on-topic papers. If a source
+   fails, the command warns you that the set may miss relevant papers.
 3. In `data/golden/my-topic/papers.yaml`, fill in `relevant:` with yes or no for every paper.
 4. Run the eval with your model:
 

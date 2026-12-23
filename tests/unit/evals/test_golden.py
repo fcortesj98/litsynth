@@ -1,11 +1,11 @@
 """Golden sets, the scores and the collector, with made-up papers and fake sources."""
 
 import runpy
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -13,13 +13,14 @@ from litsynth.agents.base import AgentDeps
 from litsynth.agents.pipeline import ScreeningSettings
 from litsynth.agents.stages import ScreenInput, ScreenOutput
 from litsynth.agents.stubs import StubScreen
-from litsynth.core.errors import BudgetExceededError, GoldenSetError
+from litsynth.core.errors import BudgetExceededError, GoldenSetError, SourceError
 from litsynth.core.models import Paper, PaperIds, ResearchBrief
 from litsynth.core.settings import Settings
 from litsynth.evals import collect as collect_module
-from litsynth.evals.collect import free_sources, main, sample
+from litsynth.evals.collect import collect, free_sources, main, sample
 from litsynth.evals.golden import GoldenSet, LabelledPaper, load_golden_set, save_unlabelled
 from litsynth.evals.screening import ScreeningScores, report, score, screen_abstracts
+from litsynth.sources.base import SourceQuery
 from litsynth.testing.sources import FakeSourcePool, raising, returning
 
 CONFIG = Path(__file__).parents[3] / "config"
@@ -62,7 +63,8 @@ class BrokeScreen(StubScreen):
         raise BudgetExceededError(Decimal(1), Decimal(1), "llm_screen")
 
 
-DEPS = AgentDeps(settings=Settings(_env_file=None))
+SETTINGS = Settings(_env_file=None)
+DEPS = AgentDeps(settings=SETTINGS)
 
 
 # --- files ----------------------------------------------------------------------------------
@@ -130,13 +132,60 @@ async def test_a_budget_stop_fails_the_eval() -> None:
 # --- collecting -----------------------------------------------------------------------------
 
 
-def test_sample_is_repeatable_and_leaves_out_unusable_papers() -> None:
-    usable = [paper(n) for n in range(10)]
-    unusable = [paper(20, abstract=None), paper(21, year=2010)]
-    first = sample([*usable, *unusable, paper(0)], BRIEF, 5, seed=1)
-    assert first == sample([*reversed(usable), *unusable], BRIEF, 5, seed=1)
+class FakeLookup:
+    """Finds an abstract for paper 1 only."""
+
+    name = "by_doi"
+    batch_size = 10
+
+    async def find(self, dois: Sequence[str]) -> dict[str, str]:
+        return {doi: "Looked up." for doi in dois if doi == "10.5555/g.1"}
+
+
+class CollectorPool(FakeSourcePool):
+    lookups: ClassVar = {"by_doi": FakeLookup()}
+    skipped_lookups: ClassVar = {"other": "no key"}
+
+    def lookup_timeout(self, name: str) -> float:
+        return 1.0
+
+
+def test_sample_is_repeatable() -> None:
+    papers = [paper(n) for n in range(10)]
+    first = sample(papers, 5, seed=1)
+    assert first == sample([*reversed(papers)], 5, seed=1)
     assert len(first) == 5
-    assert set(sample([*usable, *unusable], BRIEF, 50, seed=1)) == set(usable)
+    assert len(sample(papers, 50, seed=1)) == 10
+
+
+async def test_collect_searches_each_query_in_full_and_keeps_judgeable_papers() -> None:
+    async def flaky(query: SourceQuery) -> list[Paper]:
+        if query.text == "near miss":
+            raise SourceError("b", "HTTP 429")
+        return [paper(3)]
+
+    found = (paper(0), paper(1, abstract=None), paper(2, abstract=None), paper(4, year=2010))
+    pool = CollectorPool({"a": returning(*found), "b": flaky, "c": returning()})
+    result = await collect(
+        BRIEF, pool.factory(), SETTINGS, ["near miss", "Near  miss"], per_query=50, count=9, seed=0
+    )
+    assert [(q.text, q.limit) for q in pool.sources["a"].queries] == [
+        ("digital twin", 50),
+        ("near miss", 50),
+    ]
+    # Paper 1's abstract was looked up; paper 2 has none; paper 4 is older than the brief allows.
+    assert {p.title: p.abstract for p in result.papers} == {
+        paper(0).title: paper(0).abstract,
+        paper(1).title: "Looked up.",
+        paper(3).title: paper(3).abstract,
+    }
+    assert result.candidates == 3
+    assert result.failures == ("b: HTTP 429 [query: near miss]",)
+    assert result.notes == (
+        "c: no results [query: digital twin]",
+        "c: no results [query: near miss]",
+        "other: skipped, no key",
+    )
 
 
 def test_paid_sources_are_left_out() -> None:
@@ -145,23 +194,29 @@ def test_paid_sources_are_left_out() -> None:
     assert "google_scholar" not in names
 
 
+@pytest.mark.parametrize("fails", [True, False])
 def test_main(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    fails: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    pool = FakeSourcePool({"a": returning(paper(0), paper(1)), "b": raising(RuntimeError("x"))})
+    other = raising(RuntimeError("x")) if fails else returning()
+    pool = CollectorPool({"a": returning(paper(0), paper(1)), "b": other})
 
     def open_pool(config: Any, *, kinds: Collection[Any]) -> Any:
         return pool.factory()(kinds)
 
     monkeypatch.setattr(collect_module, "McpSourcePool", open_pool)
+    monkeypatch.setattr(collect_module, "load_settings", lambda: SETTINGS)
     args = ["--brief", str(CONFIG / "brief.example.yaml"), "--out", str(tmp_path / "s")]
-    args += ["--sources", str(CONFIG / "sources.yaml"), "--query", "near miss"]
+    args += ["--sources", str(CONFIG / "sources.yaml"), "--count", "1"]
     assert main(args) == 0
-    out = capsys.readouterr().out
-    assert "2 papers to label" in out
-    assert "b: " in out
-    assert [q.text for q in pool.sources["a"].queries][1] == "near miss"
-    assert len(load_golden_set(tmp_path / "s").papers) == 2
+    printed = capsys.readouterr()
+    assert "1 papers to label" in printed.out
+    assert "drawn at random from 2" in printed.out
+    assert ("WARNING: some searches failed" in printed.err) is fails
+    assert len(load_golden_set(tmp_path / "s").papers) == 1
 
     assert main(args) == 2
     assert "already exists" in capsys.readouterr().err
