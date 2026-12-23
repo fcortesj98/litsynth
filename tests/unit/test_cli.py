@@ -3,6 +3,7 @@
 import re
 import shutil
 from collections.abc import Callable
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from litsynth.core.errors import (
     LLMConfigError,
     PipelineConfigError,
     ScreeningCoverageError,
+    ScreeningError,
     SearchError,
     SourceConfigError,
 )
@@ -38,7 +40,8 @@ def isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("LITSYNTH_RUN_COST_CAP_USD", raising=False)
-    shutil.copytree(REPO_CONFIG, STUB_CONFIG)
+    # A developer's own brief.yaml must not leak into the tests either.
+    shutil.copytree(REPO_CONFIG, STUB_CONFIG, ignore=shutil.ignore_patterns("brief.yaml"))
     pipeline = STUB_CONFIG / "pipeline.yaml"
     text = pipeline.read_text(encoding="utf-8")
     text = re.sub(r"search: \[llm_search, web_research\]", "search: stub_search", text)
@@ -112,6 +115,75 @@ def test_options_reach_the_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (kwargs["max_results"], kwargs["max_full_text"]) == (7, 0)
 
 
+BRIEF_YAML = """\
+question: From the file?
+subject: file subject
+domain: file domain
+since: 2021-01-01
+inclusion: [preprints]
+exclusion: [medical]
+"""
+
+
+@pytest.fixture
+def briefs(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """The (brief, options) pairs that reach a fake pipeline."""
+    empty = RunResult(
+        RunState(brief=ResearchBrief(question="q")), UsageReport(cap_usd=Decimal(1), agents={})
+    )
+    return capture_run(monkeypatch, lambda: empty)
+
+
+def test_brief_yaml_is_used_without_a_question(briefs: list[Any]) -> None:
+    (STUB_CONFIG / "brief.yaml").write_text(BRIEF_YAML, encoding="utf-8")
+    result = invoke("run")
+    assert result.exit_code == 0, result.output
+    assert briefs[0][0] == ResearchBrief(
+        question="From the file?",
+        subject="file subject",
+        domain="file domain",
+        since=date(2021, 1, 1),
+        inclusion=("preprints",),
+        exclusion=("medical",),
+    )
+    assert "Question: From the file?\nSubject: file subject\n" in result.stderr
+    assert "Since: 2021-01-01" in result.stderr
+
+
+def test_options_replace_the_fields_of_a_brief_file(briefs: list[Any], tmp_path: Path) -> None:
+    path = tmp_path / "other.yaml"
+    path.write_text(BRIEF_YAML, encoding="utf-8")
+    result = invoke("run", "--brief", str(path), "--since", "2024-05-01", "-x", "[draft] notes")
+    assert result.exit_code == 0, result.output
+    brief = briefs[0][0]
+    assert (brief.since, brief.exclusion) == (date(2024, 5, 1), ("[draft] notes",))
+    assert (brief.subject, brief.inclusion) == ("file subject", ("preprints",))
+    assert "Exclude: [draft] notes" in result.stderr
+
+
+def test_a_question_ignores_brief_yaml(briefs: list[Any]) -> None:
+    (STUB_CONFIG / "brief.yaml").write_text(BRIEF_YAML, encoding="utf-8")
+    result = invoke("run", "Another topic?")
+    assert result.exit_code == 0, result.output
+    assert briefs[0][0] == ResearchBrief(question="Another topic?")
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ((), "no research question"),
+        (("q", "--brief", "other.yaml"), "not both"),
+        (("--brief", "missing.yaml"), "cannot read the brief"),
+        ((" ",), "invalid brief in the command line"),
+    ],
+)
+def test_brief_errors(briefs: list[Any], args: tuple[str, ...], message: str) -> None:
+    result = invoke("run", *args)
+    assert result.exit_code == 2
+    assert message in " ".join(result.stderr.split())
+    assert briefs == []
+
+
 def test_search_and_retrieve_notes_are_printed(monkeypatch: pytest.MonkeyPatch) -> None:
     def full(key: str, route: str) -> Document:
         return Document(paper_key=key, status="full_text", text="t", route=route)
@@ -163,6 +235,7 @@ def test_budget_stop_writes_partial_report(monkeypatch: pytest.MonkeyPatch, tmp_
         (LLMConfigError("needs LLM_API_KEY"), 2),
         (LLMAuthenticationError("HTTP 401"), 4),
         (ScreeningCoverageError(["k"], [], []), 5),
+        (ScreeningError("unusable answer, even after asking again"), 5),
         (SourceConfigError("invalid sources config"), 2),
         (SearchError("no source could be searched"), 6),
     ],

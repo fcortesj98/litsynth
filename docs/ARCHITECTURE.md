@@ -214,6 +214,10 @@ See [ADR 0011](adr/0011-fulltext-routes.md).
 
 - Settings are loaded with `pydantic-settings` from environment variables and `.env`.
 - `.env.example` lists every variable with generic placeholders.
+- The research brief (question, subject, domain, period, criteria) is configuration too:
+  `litsynth run` reads `config/brief.yaml`, or the file given with `--brief`
+  (`litsynth.core.brief`). It is git-ignored; `config/brief.example.yaml` is the template. A
+  question on the command line ignores the file, so fields of another topic never leak in.
 - This is a public repository: secrets, internal hostnames, organization names and budgets live
   only in `.env` and other git-ignored local files.
 

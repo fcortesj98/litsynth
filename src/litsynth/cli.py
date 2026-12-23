@@ -4,8 +4,8 @@ The report goes to stdout (or ``--out``); progress, the screening summary and th
 go to stderr, so ``litsynth run "..." > report.md`` works.
 
 Exit codes: 0 completed, 2 configuration error, 3 stopped by the cost cap (partial report
-written), 4 LLM authentication error, 5 screening coverage error, 6 no source could be
-searched.
+written), 4 LLM authentication error, 5 screening failed (the model's answers could not be
+used), 6 no source could be searched.
 """
 
 import asyncio
@@ -17,20 +17,23 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from enum import IntEnum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 from pydantic import ValidationError
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from litsynth.agents.pipeline import PipelineConfig
 from litsynth.agents.registry import AgentRegistry
+from litsynth.core.brief import build_brief, load_brief
 from litsynth.core.errors import (
     AgentError,
+    BriefError,
     LLMAuthenticationError,
     LLMConfigError,
-    ScreeningCoverageError,
+    ScreeningError,
     SearchError,
     SourceConfigError,
 )
@@ -56,12 +59,12 @@ class Exit(IntEnum):
     CONFIG = 2
     BUDGET = 3
     AUTH = 4
-    COVERAGE = 5
+    SCREENING = 5
     SEARCH = 6
 
 
 def _fail(message: str, code: Exit) -> typer.Exit:
-    err.print(f"[bold red]Error:[/] {message}", highlight=False)
+    err.print(f"[bold red]Error:[/] {escape(message)}", highlight=False)
     return typer.Exit(code)
 
 
@@ -82,6 +85,41 @@ def _settings(cost_cap: Decimal | None) -> Settings:
         return load_settings(run_cost_cap_usd=cost_cap) if cost_cap is not None else load_settings()
     except ValidationError as error:
         raise _fail(f"invalid settings in .env or the environment:\n{error}", Exit.CONFIG) from None
+
+
+def _brief(
+    question: str | None, brief_file: Path | None, config_dir: Path, options: dict[str, Any]
+) -> ResearchBrief:
+    """The brief from the question and options, or from a file with the options replacing fields.
+
+    A question on the command line never reads ``brief.yaml``: its subject or domain could
+    belong to another topic.
+    """
+    if question is not None:
+        if brief_file is not None:
+            raise BriefError("give a question or --brief, not both")
+        return build_brief({"question": question, **options}, origin="the command line")
+    path = brief_file or config_dir / "brief.yaml"
+    if brief_file is None and not path.exists():
+        raise BriefError(
+            f"no research question: give one on the command line, use --brief, or create {path} "
+            "(copy config/brief.example.yaml)"
+        )
+    return load_brief(path, options)
+
+
+def _print_brief(brief: ResearchBrief) -> None:
+    fields = {
+        "Question": brief.question,
+        "Subject": brief.subject,
+        "Domain": brief.domain,
+        "Since": brief.since,
+        "Include": "; ".join(brief.inclusion),
+        "Exclude": "; ".join(brief.exclusion),
+    }
+    for name, value in fields.items():
+        if value:
+            err.print(f"{name}: {value}", highlight=False, markup=False)
 
 
 def screening_table(result: RunResult) -> Table:
@@ -116,7 +154,17 @@ def usage_table(usage: UsageReport) -> Table:
 
 @app.command()
 def run(
-    question: Annotated[str, typer.Argument(help="The research question.")],
+    question: Annotated[
+        str | None,
+        typer.Argument(help="The research question. Without it, the brief file is used."),
+    ] = None,
+    brief_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--brief",
+            help="Research brief file (default: brief.yaml in the config directory).",
+        ),
+    ] = None,
     subject: Annotated[str | None, typer.Option(help="Short name of the subject.")] = None,
     domain: Annotated[
         str | None, typer.Option(help="Application domain, e.g. 'industrial maintenance'.")
@@ -153,16 +201,24 @@ def run(
         ),
     ] = Path("config"),
 ) -> None:
-    """Run the full pipeline for QUESTION and write a Markdown report."""
+    """Run the full pipeline for QUESTION, or for a brief file, and write a Markdown report.
+
+    With a brief file, the options --subject, --domain, --since, -i and -x replace its fields.
+    """
     settings = _settings(cost_cap)  # type: ignore[arg-type]  # converted by _parse_cost_cap
-    brief = ResearchBrief(
-        question=question,
-        subject=subject,
-        domain=domain,
-        inclusion=tuple(include or ()),
-        exclusion=tuple(exclude or ()),
-        since=since.date() if since else None,
-    )
+    given = {
+        "subject": subject,
+        "domain": domain,
+        "since": since.date() if since else None,
+        "inclusion": include or None,
+        "exclusion": exclude or None,
+    }
+    options = {name: value for name, value in given.items() if value is not None}
+    try:
+        brief = _brief(question, brief_file, config_dir, options)
+    except BriefError as error:
+        raise _fail(str(error), Exit.CONFIG) from None
+    _print_brief(brief)
     try:
         result = asyncio.run(
             run_pipeline(
@@ -179,8 +235,8 @@ def run(
         raise _fail(str(error), Exit.SEARCH) from None
     except LLMAuthenticationError as error:
         raise _fail(str(error), Exit.AUTH) from None
-    except ScreeningCoverageError as error:
-        raise _fail(str(error), Exit.COVERAGE) from None
+    except ScreeningError as error:
+        raise _fail(str(error), Exit.SCREENING) from None
 
     report = render_markdown(result.state)
     if out is None:
