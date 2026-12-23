@@ -24,6 +24,10 @@ from litsynth.graph.state import RunState, StopReason
 from litsynth.llm.config import ModelsConfig
 from litsynth.llm.factory import build_chat_model
 from litsynth.llm.usage import UsageReport, UsageTracker
+from litsynth.retrieval.config import RetrievalConfig
+from litsynth.retrieval.embedder import SentenceTransformerEmbedder
+from litsynth.retrieval.excerpts import ExcerptMaker
+from litsynth.retrieval.index import open_index
 from litsynth.sources.base import PoolKind, SourcePool, SourcePoolFactory
 from litsynth.sources.config import SourcesConfig
 from litsynth.sources.mcp import McpSourcePool
@@ -130,10 +134,15 @@ async def run_pipeline(
         final = await build_graph(agents, pipeline.screening).ainvoke(start)
         return RunResult(state=RunState.model_validate(final), usage=tracker.summary())
 
+    retrieval = RetrievalConfig.load(config_dir / "retrieval.yaml")
+    embedder = SentenceTransformerEmbedder(retrieval.embedding)
     memory_error: str | None = None
     with PaperRegistry(settings.registry_path) as papers:
         memory = BriefMemory(papers, brief, fresh=fresh)
-        final = await build_graph(agents, pipeline.screening, memory).ainvoke(start)
+        excerpts = ExcerptMaker(
+            papers, lambda: open_index(papers, settings.passages_path, embedder, retrieval)
+        )
+        final = await build_graph(agents, pipeline.screening, memory, excerpts).ainvoke(start)
         state = RunState.model_validate(final)
         try:
             await asyncio.to_thread(

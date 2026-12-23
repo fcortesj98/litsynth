@@ -54,7 +54,7 @@ class EnrichOutput(_Model):
 
 
 class ScreenItem(_Model):
-    """A paper to judge, with its text on the full-text pass."""
+    """A paper to judge, with its text or an excerpt of it on the full-text pass."""
 
     paper: Paper
     text: str | None = None

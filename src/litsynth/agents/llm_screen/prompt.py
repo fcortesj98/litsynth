@@ -10,10 +10,14 @@ from collections.abc import Sequence
 from litsynth.agents.query_plan import brief_text
 from litsynth.agents.stages import ScreenItem
 from litsynth.core.models import Paper, ResearchBrief
-from litsynth.screening.models import MAX_REASON_CHARS, MAX_SUBJECTS, ScreeningStage
+from litsynth.screening.models import (
+    MAX_EXCERPT_CHARS,
+    MAX_REASON_CHARS,
+    MAX_SUBJECTS,
+    ScreeningStage,
+)
 
-#: Longest full-text excerpt per document: the beginning and the end of the text.
-MAX_TEXT_CHARS = 12_000
+#: Beginning kept of a text that is too long and has no excerpt; the rest is its end.
 TEXT_HEAD_CHARS = 9_000
 #: Longest abstract sent; abstracts are rarely longer.
 MAX_ABSTRACT_CHARS = 4_000
@@ -77,6 +81,8 @@ _PASSES: dict[ScreeningStage, str] = {
     "abstract": "Pass: abstracts. Judge each document from its title, metadata and abstract.",
     "full": (
         "Pass: full text. Judge each document from its metadata, abstract and text excerpt. "
+        "The excerpt holds parts of the text, such as the introduction, the conclusion and the "
+        "passages closest to the brief; [...] marks what was left out. "
         "These documents scored 3 or more on their abstract: confirm or adjust the score."
     ),
 }
@@ -90,10 +96,10 @@ def label(index: int) -> str:
 def excerpt(text: str) -> str:
     """``text`` if short enough, else its beginning and end with the gap marked."""
     text = text.strip()
-    if len(text) <= MAX_TEXT_CHARS:
+    if len(text) <= MAX_EXCERPT_CHARS:
         return text
-    tail = MAX_TEXT_CHARS - TEXT_HEAD_CHARS
-    omitted = len(text) - MAX_TEXT_CHARS
+    tail = MAX_EXCERPT_CHARS - TEXT_HEAD_CHARS
+    omitted = len(text) - MAX_EXCERPT_CHARS
     return f"{text[:TEXT_HEAD_CHARS]}\n[... {omitted} characters omitted ...]\n{text[-tail:]}"
 
 

@@ -21,8 +21,10 @@ the coverage check, and every status, tier and override (`litsynth.screening.rul
   batch and both passes, so providers cache it.
 - The user message holds the brief, the pass, and each document labelled `D1`, `D2`...: title,
   year, venue, the source's type, peer review, up to 3 authors, URL, abstract (or "none").
-- On the full-text pass it adds an excerpt of the text: the first 9,000 and last 3,000
-  characters of anything longer than 12,000.
+- On the full-text pass it adds an excerpt of at most 12,000 characters, which the graph's `index`
+  step prepares: introduction, conclusion and the passages closest to the brief
+  (`litsynth.retrieval.excerpts`). If a longer text arrives instead, because the passages could
+  not be searched, the agent keeps its first 9,000 and last 3,000 characters.
 
 ## Answers
 

@@ -29,6 +29,8 @@ Confidence = Literal["high", "medium", "low"]
 
 MAX_SUBJECTS = 4
 MAX_SUBJECT_CHARS = 40
+#: Most characters of a full text that the model reads per document.
+MAX_EXCERPT_CHARS = 12_000
 MAX_REASON_CHARS = 200
 #: Words too generic to link a paper to a concept.
 GENERIC_SUBJECTS = frozenset(

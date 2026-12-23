@@ -30,9 +30,10 @@ from litsynth.agents.stages import (
     VerifyOutput,
 )
 from litsynth.core.dedupe import deduplicate
-from litsynth.core.errors import BudgetExceededError, RegistryError
+from litsynth.core.errors import BudgetExceededError, RegistryError, RetrievalError
 from litsynth.core.models import Document, Paper, ResearchBrief
 from litsynth.graph.state import RunState, StopReason
+from litsynth.retrieval.excerpts import ExcerptMaker
 from litsynth.screening.models import ScreeningDecision, ScreeningStage
 from litsynth.screening.rules import check_coverage, finalize, judge, prefilter
 from litsynth.storage.memory import BriefMemory
@@ -72,10 +73,12 @@ class PipelineNodes:
         agents: dict[StageName, Agent],
         screening: ScreeningSettings,
         memory: BriefMemory | None = None,
+        excerpts: ExcerptMaker | None = None,
     ) -> None:
         self.agents = agents
         self.screening = screening
         self.memory = memory
+        self.excerpts = excerpts
 
     def all(self) -> dict[str, Node]:
         return {
@@ -86,6 +89,7 @@ class PipelineNodes:
             "enrich": _stoppable("enrich", self._enrich),
             "screen_abstract": _stoppable("screen_abstract", self._screen_abstract),
             "retrieve": _stoppable("retrieve", self._retrieve),
+            "index": _stoppable("index", self._index),
             "screen_full": _stoppable("screen_full", self._screen_full),
             "extract": _stoppable("extract", self._extract),
             "synthesize": _stoppable("synthesize", self._synthesize),
@@ -229,7 +233,7 @@ class PipelineNodes:
         first at the same score. Texts saved by earlier runs are not fetched again; the others
         are saved as soon as they are here.
         """
-        to_judge = state.papers_with("shortlisted", "no_pdf")
+        to_judge = _to_judge(state)
         accepted = state.papers_with("accepted")
         saved = await self._saved_texts([*to_judge, *accepted])
         waiting = [p for p in to_judge if p.key not in state.full_text_tried or p.key in saved]
@@ -274,11 +278,26 @@ class PipelineNodes:
             return (f"the full texts were not saved for later runs: {error}",)
         return ()
 
+    async def _index(self, state: RunState, update: Update) -> Update:
+        """Index the new texts, and pick what the full-text pass reads of each paper to judge.
+
+        If the passages cannot be searched, the run goes on: the pass then reads the beginning
+        and the end of each text.
+        """
+        with_text = {d.paper_key for d in state.documents if d.status == "full_text"}
+        if self.excerpts is None or not with_text:
+            return update
+        papers = [p for p in _to_judge(state) if p.key in with_text]
+        try:
+            return {"excerpts": await asyncio.to_thread(self.excerpts.make, state.brief, papers)}
+        except (RegistryError, RetrievalError) as error:
+            return {"index_notes": (f"screened on the start and end of each text: {error}",)}
+
     async def _screen_full(self, state: RunState, update: Update) -> Update:
         texts = {d.paper_key: d.text for d in state.documents}
         items = [
-            ScreenItem(paper=p, text=texts[p.key])
-            for p in state.papers_with("shortlisted", "no_pdf")
+            ScreenItem(paper=p, text=state.excerpts.get(p.key) or texts[p.key])
+            for p in _to_judge(state)
             if p.key in texts
         ]
         decisions = await self._screen(state, update, items, "full", self.screening.full_batch_size)
@@ -317,6 +336,11 @@ class PipelineNodes:
         output = await self.agents["verify"](data)
         assert isinstance(output, VerifyOutput)  # noqa: S101
         return {"report": output.report}
+
+
+def _to_judge(state: RunState) -> list[Paper]:
+    """The papers left for the full-text pass."""
+    return state.papers_with("shortlisted", "no_pdf")
 
 
 def _abstract_document(paper: Paper) -> Document:

@@ -9,7 +9,7 @@ plain Python derives them from the score, the conditions, the metadata and the a
 text.
 
 **Implementation.** The `llm_screen` agent sends each batch to the model with this method as
-its system prompt; documents are labelled `D1`, `D2`... and full texts are cut to an excerpt
+its system prompt; documents are labelled `D1`, `D2`... and full texts are read as an excerpt
 ([ADR 0014](adr/0014-llm-screening.md)).
 
 ## Score bands
@@ -141,6 +141,8 @@ foundational or contradictory result, or a reference survey of the domain.
 2. **Full text.** Text is retrieved for papers scored 3 or more, highest score first, up to
    `max_full_text`. Those papers are scored again from their text in small batches
    (`full_batch_size`), and the score is confirmed or adjusted; the stage becomes `full`.
+   The model reads at most 12,000 characters per paper: the beginning of the introduction and of
+   the conclusion, and the passages closest to the question, subject and domain of the brief.
 
 Up to `concurrent_batches` batches are screened at the same time. Batches are independent, so
 this changes the time a run takes, not its decisions.

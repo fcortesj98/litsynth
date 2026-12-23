@@ -48,7 +48,7 @@ from litsynth.llm.usage import UsageReport
 from litsynth.output.markdown import render_markdown
 from litsynth.retrieval.config import RetrievalConfig
 from litsynth.retrieval.embedder import SentenceTransformerEmbedder
-from litsynth.retrieval.index import Hit, PassageIndex, signature
+from litsynth.retrieval.index import Hit, open_index
 from litsynth.storage.passages import LancePassageStore, PassageFilter
 from litsynth.storage.registry import PaperRegistry, TextInfo
 
@@ -251,7 +251,13 @@ def run(
                 fresh=fresh,
             )
         )
-    except (AgentError, LLMConfigError, RegistryError, SourceConfigError) as error:
+    except (
+        AgentError,
+        LLMConfigError,
+        RegistryError,
+        RetrievalError,
+        SourceConfigError,
+    ) as error:
         raise _fail(str(error), Exit.CONFIG) from None
     except SearchError as error:
         raise _fail(str(error), Exit.SEARCH) from None
@@ -288,6 +294,8 @@ def run(
         err.print(f"Full text: {routes.total()} papers ({by_route}){reused}", highlight=False)
     for note in result.state.retrieve_notes:
         err.print(f"[yellow]No full text:[/] {note}", highlight=False)
+    for note in result.state.index_notes:
+        err.print(f"[yellow]Passages:[/] {escape(note)}", highlight=False)
     if result.memory_error is not None:
         err.print(
             f"[yellow]Not saved for later runs:[/] {escape(result.memory_error)}", highlight=False
@@ -412,12 +420,7 @@ def find(
             if not papers:
                 typer.echo("No saved full texts" + (" with this title." if texts else "."))
                 return
-            store = LancePassageStore(
-                settings.passages_path,
-                signature=signature(config, embedder),
-                hnsw_above=config.search.hnsw_above,
-            )
-            index = PassageIndex(registry, store, embedder, config)
+            index = open_index(registry, settings.passages_path, embedder, config)
             index.sync(
                 lambda number, total, title: err.print(
                     f"Indexing {number}/{total}: {title}", highlight=False, markup=False

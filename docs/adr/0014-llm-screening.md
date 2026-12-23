@@ -1,6 +1,6 @@
 # 0014. LLM screening
 
-- **Status:** accepted
+- **Status:** accepted; the full-text excerpt was changed on 2026-12-23 (Phase 8d)
 - **Date:** 2026-12-15
 
 ## Context
@@ -19,9 +19,17 @@ that calls the model once per batch.
 - **Short labels instead of paper keys.** Documents are labelled `D1`, `D2`... in the prompt.
   Keys such as `title:f831ca5850ff8d5e|2026` are easy for a model to mangle; the labels are
   mapped back to keys in plain Python, after validation.
-- **Full text as an excerpt.** On the full-text pass each document's text is cut to 12,000
-  characters: the first 9,000 (introduction and method) and the last 3,000 (conclusion), with
-  the gap marked. Three documents per batch stay around 10k input tokens.
+- **Full text as an excerpt** of at most 12,000 characters per document, so three documents per
+  batch stay around 10k input tokens. A text that fits is given whole, without its references.
+  Of a longer one the model reads, in the order of the text, with section titles and gaps marked:
+  - up to 3,000 characters of the introduction and 2,000 of the conclusion (or of the beginning
+    and end, if there are no such sections);
+  - the passages closest to the question, subject and domain of the brief
+    ([ADR 0021](0021-passage-search.md)), best first, as long as they fit. The title page and
+    abstract are skipped if the abstract is known, since the model gets it separately.
+- **An `index` step after `retrieve` makes the excerpts**, and indexes the new texts on the way. The
+  agent only receives text, so it needs no access to the index. If the passages cannot be
+  searched, the run goes on, and the agent reads the first 9,000 and last 3,000 characters.
 - **One repair request, then fail.** An answer that is not valid JSON, fails validation or does
   not cover exactly the batch's documents gets one follow-up in the same conversation, showing
   the model what was wrong. A second unusable answer fails the run with `ScreeningError`, naming
@@ -34,8 +42,13 @@ that calls the model once per batch.
 
 - A typical run makes a handful of screening calls: one per 20 candidates on abstracts, one per
   3 shortlisted papers on full text.
-- The full-text pass sees only part of long papers; results in the middle sections can be
-  missed. Phase 8 (chunking and retrieval) can replace the excerpt with the most relevant
-  passages.
+- The full-text pass sees only part of long papers. What matters but is worded unlike the brief,
+  and is in neither the introduction nor the conclusion, can still be missed.
+- Until Phase 8d the excerpt was the first 9,000 and last 3,000 characters. The end was often the
+  reference list.
+- On 16 long texts, each screened twice with both excerpts, the scores moved little more between the
+  two excerpts (5.75 of 16 papers on average) than between two runs with the same one (5 with the
+  old, 3 with the new). Between repeats, 2 papers changed status with the old excerpt and none with
+  the new. This suggests steadier answers, but the sample is too small to show better ones.
 - `stub_screen` stays available for offline runs and tests.
 - Screening quality is measured by a small golden set and eval (Phase 7c).

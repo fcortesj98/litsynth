@@ -37,7 +37,8 @@ flowchart LR
     EN --> SA[Screen<br/>abstracts]
     SA --> A{Human approval<br/>optional}
     A --> R[Retrieve full text<br/>shortlist only]
-    R --> SF[Screen<br/>full text]
+    R --> IX[Index passages<br/>pick excerpts]
+    IX --> SF[Screen<br/>full text]
     SF --> E[Extract and summarize]
     E --> SY[Synthesize]
     SY --> V[Verify citations]
@@ -53,7 +54,9 @@ Deduplication, the pre-filter, batching and screening decisions are plain Python
 follows the 0–5 [screening method](screening-method.md) ([ADR 0008](adr/0008-screening-method.md)):
 the model scores, the code derives each paper's status. Full text is fetched only for papers
 scored 3 or more. The `llm_screen` agent asks the model, one batch per call, with the same
-cached system prompt on both passes ([ADR 0014](adr/0014-llm-screening.md)).
+cached system prompt on both passes ([ADR 0014](adr/0014-llm-screening.md)). The `index` step
+indexes the new full texts and picks what the full-text pass reads of each: the introduction, the
+conclusion and the passages closest to the brief.
 
 ## 3. Package layout — *current (Phases 1–3); later packages planned*
 
