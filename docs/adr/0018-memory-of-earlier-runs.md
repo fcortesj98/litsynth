@@ -16,6 +16,9 @@ litsynth is meant to keep adding references on a topic, so a run should build on
 
 - **Decisions are saved per paper and brief** in the registry (schema v2):
   `decisions(brief_key, paper_id, first_run_id, decision_json, had_abstract, full_text_tried)`.
+- **The queries run are saved per brief and search agent** (schema v3, `queries`), so later runs can
+  search with other words ([ADR 0013](0013-search-agents.md)). Only queries that a source really
+  ran are saved.
 - **A brief is the same only if every field is the same** (`brief_key`, a hash). Another question,
   criterion or start date can change what is relevant, so its papers are judged from the start.
 - **A `recall` node after `dedupe`** matches the papers found with the registry, fills in earlier

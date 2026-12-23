@@ -220,8 +220,8 @@ See [ADR 0011](adr/0011-fulltext-routes.md).
   [ADR 0017](adr/0017-web-results-and-preprints.md), and drives "new since last run".
   See [ADR 0003](adr/0003-paper-registry-storage.md).
 - **Memory of earlier runs** (`litsynth.storage.memory.BriefMemory`): the registry also keeps the
-  screening decision of each paper per brief, so a later run on the same brief judges only new
-  papers and still lists the earlier ones ([ADR 0018](adr/0018-memory-of-earlier-runs.md)).
+  screening decision of each paper per brief, and the queries each search agent ran. A later run on
+  the same brief judges only new papers, still lists the earlier ones, and searches with new queries ([ADR 0018](adr/0018-memory-of-earlier-runs.md)).
 - **Vector store**: behind an interface, so the backend can change without touching agents.
 
 ## 10. Configuration and secrets — *current*

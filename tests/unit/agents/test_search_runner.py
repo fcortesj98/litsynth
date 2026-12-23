@@ -153,3 +153,9 @@ async def test_results_from_shadow_libraries_are_dropped() -> None:
     results = await run_searches(pool, ["rag"], since=None, max_results=10)
     assert results.papers == (page,)
     assert results.notes == ("web: 1 results from blocked sites dropped", "empty: no results")
+
+
+async def test_queries_no_source_ran_are_not_reported() -> None:
+    pool = FakeSourcePool({"a": returning(), "b": returning()}, max_queries={"a": 1, "b": 2})
+    results = await run_searches(pool, ["q1", "q2", "q3"], since=None, max_results=10)
+    assert results.queries == ("q1", "q2")

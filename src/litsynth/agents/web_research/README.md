@@ -7,7 +7,7 @@ the `search` stage ([ADR 0013](../../../../docs/adr/0013-search-agents.md)).
 
 | | |
 |---|---|
-| Input | `SearchInput`: the research brief and `max_results` (per source) |
+| Input | `SearchInput`: the research brief, `max_results` (per source) and the queries of earlier runs |
 | Output | `SearchOutput`: web results as papers, notes, and the queries run |
 | Dependencies | `AgentDeps.llm` (model set in `config/models.yaml` under `web_research`, or the default) and `AgentDeps.sources` |
 
@@ -15,7 +15,8 @@ the `search` stage ([ADR 0013](../../../../docs/adr/0013-search-agents.md)).
 
 Same steps as `llm_search` (`agents/query_plan.py`), with its own system prompt: the base query
 first, then the model's queries, checked in plain Python, at most 5 in all. An unreadable answer
-falls back to the base query, with a note.
+falls back to the base query, with a note. On later runs for the same brief, new queries come first,
+so the few searches allowed per run are not spent on the base query again.
 
 ## Sources
 

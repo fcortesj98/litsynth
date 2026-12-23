@@ -27,6 +27,8 @@ From the research brief, write {MAX_GENERATED} short web search queries:
   study", "white paper", "standard", "thesis" or "industry" where they fit.
 - Cover different wordings: synonyms, related method names, and the domain's own terms.
 - No quotation marks, site: filters or other search operators.
+- If the brief ends with queries already run, write different ones: other synonyms, related
+  methods, or narrower sub-topics that those queries miss. Do not just reorder their words.
 - Do not add topics the brief excludes.
 
 Answer with JSON only, no other text: {{"queries": ["...", "..."]}}"""
@@ -40,7 +42,13 @@ class WebResearch(BaseAgent[SearchInput, SearchOutput]):
     async def run(self, data: SearchInput) -> SearchOutput:
         if self.deps.sources is None:
             raise AgentDependencyError(f"agent {self.name!r} needs sources but none were injected")
-        queries, notes = await plan_queries(self.llm, SYSTEM_PROMPT, data.brief, agent=self.name)
+        queries, notes = await plan_queries(
+            self.llm,
+            SYSTEM_PROMPT,
+            data.brief,
+            agent=self.name,
+            earlier=data.earlier_queries.get(self.name, ()),
+        )
         async with self.deps.sources(WEB) as pool:
             results = await run_searches(
                 pool, queries, since=data.brief.since, max_results=data.max_results

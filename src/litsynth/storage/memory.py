@@ -1,8 +1,8 @@
 """What earlier runs decided for one research brief, so a run adds to them (ADR 0018).
 
 `BriefMemory` sits between the graph and the `PaperRegistry`. After the search, `recall` finds
-the papers already judged for the same brief; at the end of the run, `save` stores every paper
-and decision. Plain Python, no LLM.
+the papers already judged for the same brief; at the end of the run, `save` stores every paper,
+decision and query. Plain Python, no LLM.
 """
 
 import hashlib
@@ -37,7 +37,7 @@ class Recalled:
 
 
 class BriefMemory:
-    """The saved papers and decisions of one brief.
+    """The saved papers, decisions and queries of one brief.
 
     With ``fresh``, earlier decisions are ignored: every paper found, and every paper earlier
     runs kept or left for review, is judged again.
@@ -50,6 +50,10 @@ class BriefMemory:
         self._question = brief.question
         self._key = brief_key(brief)
         self._fresh = fresh
+
+    def queries(self) -> dict[str, tuple[str, ...]]:
+        """The queries each search agent already ran for this brief, oldest first."""
+        return self._registry.queries(self._key)
 
     def recall(self, papers: Iterable[Paper]) -> Recalled:
         """``papers`` merged with their stored versions, then the papers earlier runs kept."""
@@ -97,8 +101,9 @@ class BriefMemory:
         papers: Iterable[Paper],
         decisions: Mapping[str, ScreeningDecision],
         full_text_tried: Collection[str],
+        queries: Mapping[str, Iterable[str]],
     ) -> None:
-        """Store the run's papers, and the decision on each one that has one."""
+        """Store the run's papers, the decision on each one that has one, and its queries."""
         listed = list(papers)
         run_id = self._registry.start_run(self._question)
         rows: dict[int, StoredDecision] = {}
@@ -113,6 +118,7 @@ class BriefMemory:
                 )
                 rows.setdefault(result.paper_id, row)
         self._registry.save_decisions(self._key, run_id, rows)
+        self._registry.save_queries(self._key, run_id, queries)
 
 
 def _outdated(earlier: StoredDecision, paper: Paper) -> bool:

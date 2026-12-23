@@ -5,8 +5,8 @@ which is what "only papers new since the last run" builds on. Matching follows A
 is the same work as a stored one if they share any canonical identifier, or failing that, if
 they pass the title rule (`litsynth.core.dedupe.is_title_match`). See ADR 0003 for the schema.
 
-It also keeps the screening decision of each paper per research brief (ADR 0018), which
-`litsynth.storage.memory.BriefMemory` uses so later runs don't judge the same papers again.
+It also keeps, per research brief, the screening decision of each paper and the queries already run
+(ADR 0018). `litsynth.storage.memory.BriefMemory` uses them so later runs add to earlier ones.
 
 The API is synchronous (stdlib ``sqlite3``). Async callers use ``asyncio.to_thread``; a lock
 serializes access, so one registry can be shared between threads.
@@ -72,6 +72,16 @@ _MIGRATIONS: tuple[str, ...] = (
         had_abstract    INTEGER NOT NULL,
         full_text_tried INTEGER NOT NULL,
         PRIMARY KEY (brief_key, paper_id)
+    );
+    """,
+    """
+    CREATE TABLE queries (
+        query_id     INTEGER PRIMARY KEY,
+        brief_key    TEXT NOT NULL,
+        agent        TEXT NOT NULL,
+        text         TEXT NOT NULL,
+        first_run_id TEXT NOT NULL REFERENCES runs (run_id),
+        UNIQUE (brief_key, agent, text)
     );
     """,
 )
@@ -257,6 +267,33 @@ class PaperRegistry:
                         stored.full_text_tried,
                     )
                     for paper_id, stored in decisions.items()
+                ],
+            )
+
+    def queries(self, brief_key: str) -> dict[str, tuple[str, ...]]:
+        """The queries each search agent ran for a brief, oldest first."""
+        with self._reading():
+            rows = self._conn.execute(
+                "SELECT agent, text FROM queries WHERE brief_key = ? ORDER BY query_id",
+                (brief_key,),
+            ).fetchall()
+        found: dict[str, tuple[str, ...]] = {}
+        for agent, text in rows:
+            found[agent] = (*found.get(agent, ()), text)
+        return found
+
+    def save_queries(
+        self, brief_key: str, run_id: str, queries: Mapping[str, Iterable[str]]
+    ) -> None:
+        """Add the queries each search agent ran for a brief; known ones are kept as they are."""
+        with self._transaction():
+            self._conn.executemany(
+                "INSERT OR IGNORE INTO queries (brief_key, agent, text, first_run_id)"
+                " VALUES (?, ?, ?, ?)",
+                [
+                    (brief_key, agent, text, run_id)
+                    for agent, texts in queries.items()
+                    for text in texts
                 ],
             )
 

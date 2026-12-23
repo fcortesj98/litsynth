@@ -47,6 +47,7 @@ async def test_results_are_merged_in_agent_order() -> None:
     assert [p.title for p in merged.papers] == ["A", "B"]
     assert merged.notes == ("crossref: down",)
     assert merged.queries == ("scholarly: q1", "scholarly: q2", "web: w1")
+    assert merged.queries_by_agent == {"scholarly": ("q1", "q2"), "web": ("w1",)}
 
 
 async def test_agents_run_concurrently() -> None:

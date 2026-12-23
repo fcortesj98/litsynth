@@ -93,13 +93,18 @@ class PipelineNodes:
         }
 
     async def _search(self, state: RunState, update: Update) -> Update:
-        data = SearchInput(brief=state.brief, max_results=state.max_results)
-        output = await self.agents["search"](data)
+        earlier = await asyncio.to_thread(self.memory.queries) if self.memory else {}
+        data = SearchInput(
+            brief=state.brief, max_results=state.max_results, earlier_queries=earlier
+        )
+        agent = self.agents["search"]
+        output = await agent(data)
         assert isinstance(output, SearchOutput)  # noqa: S101 - guaranteed by BaseAgent/check_pipeline
         return {
             "candidates": output.papers,
             "search_notes": output.notes,
             "search_queries": output.queries,
+            "queries_by_agent": output.queries_by_agent or {agent.name: output.queries},
         }
 
     async def _dedupe(self, state: RunState, update: Update) -> Update:

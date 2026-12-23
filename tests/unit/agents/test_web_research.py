@@ -79,3 +79,10 @@ async def test_needs_sources() -> None:
     deps = AgentDeps(settings=Settings(_env_file=None), llm=fake_chat_model([ANSWER]))
     with pytest.raises(AgentDependencyError, match="needs sources"):
         await WebResearch(deps)(SearchInput(brief=BRIEF))
+
+
+async def test_a_later_run_starts_with_new_queries() -> None:
+    pool = FakeSourcePool({"google_web": returning(PAGE)}, max_queries={"google_web": 1})
+    earlier = {"web_research": ("RAG maintenance", "rag maintenance technical report")}
+    output = await agent_for(pool)(SearchInput(brief=BRIEF, earlier_queries=earlier))
+    assert output.queries == ("llm maintenance case study",)

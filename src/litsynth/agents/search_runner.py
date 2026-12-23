@@ -90,8 +90,9 @@ async def run_searches(
         reasons = "; ".join([*failed, *skipped]) or "no source is enabled"
         raise SearchError(f"no source could be searched ({reasons})")
     failures = (*failed, *partial)
+    ran = texts[: max(len(source_queries) for source_queries in plan.values())]
     return SearchResults(
-        tuple(papers), (*failures, *skipped, *blocked, *empty), texts, failures=failures
+        tuple(papers), (*failures, *skipped, *blocked, *empty), ran, failures=failures
     )
 
 

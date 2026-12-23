@@ -17,7 +17,7 @@ separately, web research for grey literature.
 - **JSON in the prompt, not tool calls.** The model answers `{"queries": [...]}`, read by
   Pydantic after stripping code fences. This works the same on any OpenAI-compatible endpoint,
   on Ollama and with fake chat models in unit tests.
-- **The base query always comes first.** The generated queries are added to `basic_search`'s
+- **The base query always comes first** (on the first run for a brief). The generated queries are added to `basic_search`'s
   query, never replace it, so a generated search never covers less. Sources limited to one
   query use it.
 - **Checks in plain Python:** normalized whitespace, no empty, duplicate or over-long queries,
@@ -27,6 +27,11 @@ separately, web research for grey literature.
   written in plain Python and placed second. A model asked for "relevant papers" rarely looks
   for reviews, which are often the best way into a topic. It leaves out the domain to reach
   reviews from neighbouring fields; screening rejects those that don't fit.
+- **Later runs on the same brief use other queries** (added 2026-12-23). The model sees the queries
+  its agent already ran ([ADR 0018](0018-memory-of-earlier-runs.md)) and is asked for different
+  ones; exact repeats are dropped in code. The new queries then come first, so sources limited to
+  a few queries spend them on new wording instead of repeating the base query. Free sources still
+  run the base and review queries every time, which finds newly published papers.
 - **100 results per source by default** (was 50; changed 2026-12-23). Split across 6 queries, 50
   was about 8 results per query, and good papers often ranked lower than that.
 - **Cost control per source.** `max_queries` in `config/sources.yaml` limits how many of the

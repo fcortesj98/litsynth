@@ -126,3 +126,22 @@ async def test_needs_injected_sources() -> None:
     agent = LlmSearch(AgentDeps(settings=Settings(_env_file=None), llm=fake_chat_model([ANSWER])))
     with pytest.raises(AgentDependencyError, match="needs sources"):
         await agent(SearchInput(brief=BRIEF))
+
+
+async def test_a_later_run_uses_new_queries_on_limited_sources() -> None:
+    pool = FakeSourcePool({"a": returning(), "scholar": returning()}, max_queries={"scholar": 1})
+    recorder = Recorder()
+    earlier = {"llm_search": ("RAG maintenance", "RAG review"), "web_research": ("a web query",)}
+    output = await agent_for(pool, ANSWER, recorder)(
+        SearchInput(brief=BRIEF, earlier_queries=earlier)
+    )
+    assert output.queries == (
+        "retrieval-augmented generation maintenance",
+        "llm fault diagnosis",
+        "RAG maintenance",
+        "RAG review",
+    )
+    assert [q.text for q in pool.sources["scholar"].queries] == [output.queries[0]]
+    system, user = recorder.prompts[0]
+    assert system.content == SYSTEM_PROMPT  # still the same for every run, so it can be cached
+    assert str(user.content).endswith("Queries already run:\n- RAG maintenance\n- RAG review")
