@@ -182,6 +182,35 @@ def test_results_path_without_a_list(result: CallToolResult) -> None:
         extract_records(result, "organic_results")
 
 
+@pytest.mark.parametrize("path", ["organic_results", None])
+def test_a_search_that_found_nothing(path: str | None) -> None:
+    """SerpApi leaves the list out and says so under ``error``."""
+    message = "Google hasn't returned any results for this query."
+    answer = json.dumps({"error": message})
+    assert extract_records(text_result(answer), path) == []
+    wrapped = CallToolResult(content=[], structuredContent={"result": answer})
+    assert extract_records(wrapped, path) == []
+    with_list = text_result(json.dumps({"error": message, "organic_results": [{"title": "T"}]}))
+    assert extract_records(with_list, "organic_results") == [{"title": "T"}]
+
+
+@pytest.mark.parametrize("path", ["organic_results", None])
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"error": "We couldn't get valid results for this search. Please try again later."},
+        {"error": "Your account has run out of searches."},
+        {"error": {"code": 500}},
+        {"related_searches": []},
+    ],
+)
+def test_other_answers_without_a_list_are_failures(
+    answer: dict[str, object], path: str | None
+) -> None:
+    with pytest.raises(ToolResultError):
+        extract_records(text_result(json.dumps(answer)), path)
+
+
 def test_extract_records_shapes() -> None:
     record = {"title": "T"}
     assert extract_records(CallToolResult(content=[], structuredContent={"papers": [record]})) == [

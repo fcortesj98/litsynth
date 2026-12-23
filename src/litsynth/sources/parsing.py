@@ -62,6 +62,9 @@ _NORMALIZERS: dict[IdType, Callable[[str], str]] = {
 _TAGS = re.compile(r"<[^>]+>")
 _SPACES = re.compile(r"\s+")
 _YEAR = re.compile(r"(?<!\d)(1[5-9]\d\d|20\d\d)(?!\d)")
+#: How a server says, under ``error``, that a search worked but found nothing. SerpApi does so
+#: and leaves the list out (https://serpapi.com/api-status-and-error-codes).
+_NO_RESULTS = re.compile(r"\bhasn.t returned any results\b|\bno results found\b", re.IGNORECASE)
 
 
 #: Placeholder strings some servers send instead of leaving a field out.
@@ -92,7 +95,8 @@ def _decode(value: Any) -> Any:
 
 def extract_records(result: CallToolResult, results_path: str | None = None) -> list[Any]:
     """The records in a tool result. Raises `ToolResultError` if there is no list, or if the
-    server says it cut the list to fit its size limit (``"status": "truncated"``).
+    server says it cut the list to fit its size limit (``"status": "truncated"``). An answer
+    without a list whose ``error`` says that nothing was found holds no records.
 
     ``results_path`` (dotted) names the list when it is not under a usual key.
     """
@@ -114,6 +118,8 @@ def extract_records(result: CallToolResult, results_path: str | None = None) -> 
         found = lookup(data, results_path) if isinstance(data, Mapping) else None
         if isinstance(found, list):
             return found
+        if _found_nothing(data):
+            return []
         raise ToolResultError(f"tool result has no list at {results_path!r}")
     if isinstance(data, Mapping):
         for key in _RECORD_LISTS:
@@ -123,7 +129,14 @@ def extract_records(result: CallToolResult, results_path: str | None = None) -> 
             return [data]
     if isinstance(data, list):
         return data
+    if _found_nothing(data):
+        return []
     raise ToolResultError("tool result holds no list of records")
+
+
+def _found_nothing(data: Any) -> bool:
+    error = data.get("error") if isinstance(data, Mapping) else None
+    return isinstance(error, str) and _NO_RESULTS.search(error) is not None
 
 
 def lookup(record: Mapping[str, Any], paths: str) -> Any:
