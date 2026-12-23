@@ -151,6 +151,13 @@ async def test_answers_with_records_or_errors_are_not_checked(log: FakeLog) -> N
             "https://api.crossref.org/works?query=x&rows=10 crossref.py:98",
             "Error searching CrossRef: 429 Client Error: Too Many Requests",
         ),
+        (
+            "europe_pmc",
+            "ERROR Europe PMC search request error: 503 Server Error: Service Unavailable for "
+            "url: https://www.ebi.ac.uk/europepmc?query=x europepmc.py:99",
+            "Europe PMC search request error: 503 Server Error: Service Unavailable",
+        ),
+        ("europe_pmc", "INFO Europe PMC search returned 0 papers for query: x", None),
         ("crossref", "WARNING Rate limited by CrossRef API, waiting 2 seconds...", None),
         (
             "hal",

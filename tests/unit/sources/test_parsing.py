@@ -1,11 +1,13 @@
 import json
 import logging
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
 from mcp.types import CallToolResult, ImageContent, TextContent
 
+from litsynth.sources.config import SourcesConfig
 from litsynth.sources.parsing import (
     ToolResultError,
     clean_text,
@@ -15,6 +17,8 @@ from litsynth.sources.parsing import (
     parse_record,
     parse_records,
 )
+
+SHIPPED = SourcesConfig.load(Path(__file__).parents[3] / "config" / "sources.yaml")
 
 
 def recorded(fixture_text: Callable[..., str], name: str) -> CallToolResult:
@@ -96,26 +100,51 @@ def test_recorded_field_mapping(fixture_text: Callable[..., str]) -> None:
 
 
 def test_recorded_pubmed_search(fixture_text: Callable[..., str]) -> None:
-    fields = {
-        "id": "pmid",
-        "abstract": "abstract_snippet",
-        "authors": "first_author",
-        "publication_type": "article_type",
-    }
+    data = json.loads(fixture_text("sources", "pubmed_search", "unified_search_pubmed.json"))
+    papers = parse_records(
+        extract_records(CallToolResult.model_validate(data)),
+        source="pubmed",
+        id_type="pmid",
+        fields=SHIPPED.sources["pubmed"].fields,
+    )
+    assert [p.ids.pmid for p in papers] == ["39322420", "39634180", "39989345"]
+    assert [p.publication_type for p in papers] == [
+        "review",
+        "randomized_controlled_trial",
+        "review",
+    ]
+    assert [p.is_open_access for p in papers] == [True, True, False]
+    assert all(p.abstract for p in papers)
+    first = papers[0]
+    assert first.key == "doi:10.1093/eurheartj/ehae619"
+    assert first.year == 2024
+    assert first.venue == "European heart journal"
+    assert first.authors[0].name == "Thangaraj Phyllis M"
+    assert first.url == "https://pubmed.ncbi.nlm.nih.gov/39322420/"
 
-    def load(name: str) -> list[Any]:
-        data = json.loads(fixture_text("sources", "pubmed_search", f"unified_search_{name}.json"))
-        return extract_records(CallToolResult.model_validate(data))
 
-    pubmed = parse_records(load("pubmed"), source="pubmed", id_type="pmid", fields=fields)
-    assert [p.publication_type for p in pubmed] == ["review", "journal_article", "case_report"]
-    assert pubmed[0].ids.pmid == "40846793"
-    assert pubmed[0].venue == "Nature reviews. Gastroenterology & hepatology"
-    assert pubmed[0].is_open_access is False
-    assert pubmed[0].abstract is not None
-    europe = parse_records(load("europe_pmc"), source="europe_pmc", id_type="pmid", fields=fields)
-    assert [p.publication_type for p in europe] == [None, None, None]  # "unknown" is dropped
-    assert europe[0].is_open_access is True
+def test_recorded_europe_pmc_search(fixture_text: Callable[..., str]) -> None:
+    papers = parse_records(
+        extract_records(recorded(fixture_text, "search_europepmc")),
+        source="europe_pmc",
+        id_type="pmid",
+        fields=SHIPPED.sources["europe_pmc"].fields,
+    )
+    # A preprint has no PubMed ID: its own ID is dropped and the DOI kept.
+    assert [p.ids.pmid for p in papers] == [None, "43092638", "43155089"]
+    assert papers[0].key == "doi:10.20944/preprints202611.2979.v1"
+    assert papers[0].abstract is not None
+    assert papers[0].abstract.startswith("Background: Randomized trials")
+    assert [p.is_open_access for p in papers] == [False, True, True]
+    assert [p.year for p in papers] == [2026, 2026, 2026]
+    assert len(papers[1].authors) == 8
+    assert papers[2].abstract is None
+
+
+def test_an_answer_cut_by_the_server_is_an_error() -> None:
+    cut = text_result('{"status": "truncated", "articles": [{"title": "Only one"}]}')
+    with pytest.raises(ToolResultError, match="lower `max_limit`"):
+        extract_records(cut)
 
 
 def test_documented_google_scholar(fixture_text: Callable[..., str]) -> None:

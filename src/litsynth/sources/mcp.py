@@ -92,7 +92,8 @@ class McpSource:
     async def search(self, query: SourceQuery) -> list[Paper]:
         if self.config.max_limit is not None and query.limit > self.config.max_limit:
             query = query.model_copy(update={"limit": self.config.max_limit})
-        arguments = render(self.config.arguments, query)
+        dated = self.config.dated_arguments if query.since else {}
+        arguments = render({**self.config.arguments, **dated}, query)
         result = await call_tool(
             self.session,
             self.name,
