@@ -81,7 +81,8 @@ async def run_searches(
                 f"{name}: {len(problems)} of {len(results)} queries failed ({problems[0]})"
             )
         elif not found:
-            empty.append(f"{name}: no results")
+            doubt = " (the server may hide errors)" if pool.hides_errors(name) else ""
+            empty.append(f"{name}: no results{doubt}")
     skipped = [f"{name}: skipped, {reason}" for name, reason in pool.skipped.items()]
     if len(failed) == len(plan):
         reasons = "; ".join([*failed, *skipped]) or "no source is enabled"

@@ -15,6 +15,8 @@ from litsynth.agents.pipeline import PipelineConfig, ScreeningSettings
 from litsynth.agents.registry import AgentRegistry
 from litsynth.agents.stages import (
     STAGES,
+    EnrichInput,
+    EnrichOutput,
     RetrieveInput,
     RetrieveOutput,
     ScreenInput,
@@ -47,7 +49,7 @@ BRIEF = ResearchBrief(
     question="How is RAG used in maintenance?", subject="RAG", since=date(2020, 1, 1)
 )
 SETTINGS = Settings(_env_file=None)
-STUB_STAGES = {s.name: f"stub_{s.name}" for s in STAGES}
+STUB_STAGES = {s.name: f"stub_{s.name}" for s in STAGES if not s.optional}
 
 
 def registry_with(*extra: type[Any]) -> AgentRegistry:
@@ -184,6 +186,71 @@ async def test_default_registry_and_max_results(
     monkeypatch.chdir(tmp_path)
     result = await run_pipeline(BRIEF, settings=SETTINGS, max_results=1)
     assert len(result.state.candidates) == 1
+
+
+# --- missing abstracts ----------------------------------------------------------------------
+
+
+class NoAbstractSearch(BaseAgent[SearchInput, SearchOutput]):
+    name = "no_abstract_search"
+    description = "4 papers: one with an abstract, two without, and one the pre-filter rejects."
+
+    async def run(self, data: SearchInput) -> SearchOutput:
+        first, *others = make_papers(4)
+        bare = [p.model_copy(update={"abstract": None}) for p in others]
+        bare[2] = bare[2].model_copy(update={"year": 1990})
+        return SearchOutput(papers=(first, *bare))
+
+
+class FakeEnrich(BaseAgent[EnrichInput, EnrichOutput]):
+    name = "fake_enrich"
+    description = "Finds one abstract, and answers for a paper it was not asked about."
+    asked: ClassVar[list[str]] = []
+
+    async def run(self, data: EnrichInput) -> EnrichOutput:
+        type(self).asked = [p.key for p in data.papers]
+        return EnrichOutput(
+            abstracts={"doi:10.5555/test.1": "Found.", "doi:10.5555/test.0": "Not asked."},
+            notes=("a lookup: down",),
+        )
+
+
+async def test_missing_abstracts_are_filled_before_screening(tmp_path: Path) -> None:
+    config = config_dir(tmp_path, search="no_abstract_search", enrich="fake_enrich")
+    result = await run_pipeline(
+        BRIEF,
+        settings=SETTINGS,
+        config_dir=config,
+        registry=registry_with(NoAbstractSearch, FakeEnrich),
+    )
+    assert FakeEnrich.asked == ["doi:10.5555/test.1", "doi:10.5555/test.2"]
+    assert [p.abstract for p in result.state.papers] == ["Abstract 0.", "Found.", None, None]
+    assert result.state.enrich_notes == (
+        "a lookup: down",
+        "1 of 2 missing abstracts found; screened without one: 1",
+    )
+
+
+async def test_without_the_enrich_stage_missing_abstracts_are_still_counted(
+    tmp_path: Path,
+) -> None:
+    config = config_dir(tmp_path, search="no_abstract_search")
+    result = await run_pipeline(
+        BRIEF, settings=SETTINGS, config_dir=config, registry=registry_with(NoAbstractSearch)
+    )
+    assert result.state.enrich_notes == ("0 of 2 missing abstracts found; screened without one: 2",)
+
+
+async def test_nothing_missing_needs_no_lookup(tmp_path: Path) -> None:
+    FakeEnrich.asked = []
+    config = config_dir(tmp_path, search="many_search", enrich="fake_enrich")
+    result = await run_pipeline(
+        BRIEF,
+        settings=SETTINGS,
+        config_dir=config,
+        registry=registry_with(ManySearch, FakeEnrich),
+    )
+    assert (FakeEnrich.asked, result.state.enrich_notes) == ([], ())
 
 
 # --- batching and the shortlist -------------------------------------------------------------

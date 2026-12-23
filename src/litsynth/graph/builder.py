@@ -1,7 +1,7 @@
 """Wire the pipeline nodes into a LangGraph graph.
 
-``search → dedupe → prefilter → screen_abstract → retrieve → screen_full → extract →
-synthesize → verify``. After every node, a run that was stopped (budget) goes to ``END``.
+``search → dedupe → prefilter → enrich → screen_abstract → retrieve → screen_full →
+extract → synthesize → verify``. After every node, a run that was stopped (budget) goes to ``END``.
 """
 
 from itertools import pairwise
@@ -20,6 +20,7 @@ NODE_ORDER = (
     "search",
     "dedupe",
     "prefilter",
+    "enrich",
     "screen_abstract",
     "retrieve",
     "screen_full",

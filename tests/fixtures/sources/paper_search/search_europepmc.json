@@ -1,0 +1,72 @@
+{
+ "content": [
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"PPR1381936\",\n  \"title\": \"Machine-Learning Digital Twin in Large National Survey Data Reproduces the Effect Size of Lifestyle Trials of Obesity Reduction for Diabetes Prevention\",\n  \"authors\": \"Assari S\",\n  \"abstract\": \"<h4>Background: </h4> Randomized trials are expensive, slow and limited to the few populations they enroll. A machine-learning counterfactual \\\"digital twin\\\" uses existing national survey data to estimate what would happen ...\",\n  \"doi\": \"10.20944/preprints202611.2979.v1\",\n  \"published_date\": \"2026-01-01T00:00:00\",\n  \"pdf_url\": \"\",\n  \"url\": \"https://doi.org/10.20944/preprints202611.2979.v1\",\n  \"source\": \"europepmc\",\n  \"updated_date\": \"\",\n  \"categories\": \"\",\n  \"keywords\": \"\",\n  \"citations\": 0,\n  \"references\": \"\",\n  \"extra\": \"{'journal': '', 'issn': '', 'is_open_access': False, 'open_access_licence': '', 'citation_count': 0, 'pmid': '', 'pmcid': ''}\"\n}"
+  },
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"PMID:43092638\",\n  \"title\": \"Digital Twin-Enabled Multi-Sensor Framework for Intelligent Fault Diagnosis and Predictive Maintenance of Industrial Machinery.\",\n  \"authors\": \"Labchiri FE; Bouchra A; Tabaa M; Lamane M; Ait Elmahjoub A; Hidila Z; Fentis A; Amana A\",\n  \"abstract\": \"This paper presents a multi-sensor framework for condition monitoring and intelligent fault diagnosis in rotating industrial machinery, integrating heterogeneous sensing, machine-learning-based diagnosis, MQTT communication, historical data management, and a synchronized ...\",\n  \"doi\": \"10.3390/s26227161\",\n  \"published_date\": \"2026-01-01T00:00:00\",\n  \"pdf_url\": \"https://europepmc.org/articles/PMC13808024?pdf=render\",\n  \"url\": \"https://europepmc.org/articles/PMC13808024\",\n  \"source\": \"europepmc\",\n  \"updated_date\": \"\",\n  \"categories\": \"\",\n  \"keywords\": \"Machine Learning; Fault Diagnosis; Predictive Maintenance; Mqtt; Digital Twin; Multi-sensor Monitoring\",\n  \"citations\": 0,\n  \"references\": \"\",\n  \"extra\": \"{'journal': '', 'issn': '', 'is_open_access': True, 'open_access_licence': '', 'citation_count': 0, 'pmid': '43092638', 'pmcid': 'PMC13808024'}\"\n}"
+  },
+  {
+   "type": "text",
+   "text": "{\n  \"paper_id\": \"PMID:43155089\",\n  \"title\": \"Integrating cardiovascular digital twins and machine learning to estimate arterial stiffness.\",\n  \"authors\": \"Lalani B; Yuan EY; Sui MY; Rosen KL; Kvedar JC\",\n  \"abstract\": \"\",\n  \"doi\": \"10.1038/s41746-026-03612-3\",\n  \"published_date\": \"2026-01-01T00:00:00\",\n  \"pdf_url\": \"https://europepmc.org/articles/PMC13848804?pdf=render\",\n  \"url\": \"https://europepmc.org/articles/PMC13848804\",\n  \"source\": \"europepmc\",\n  \"updated_date\": \"\",\n  \"categories\": \"\",\n  \"keywords\": \"\",\n  \"citations\": 0,\n  \"references\": \"\",\n  \"extra\": \"{'journal': '', 'issn': '', 'is_open_access': True, 'open_access_licence': '', 'citation_count': 0, 'pmid': '43155089', 'pmcid': 'PMC13848804'}\"\n}"
+  }
+ ],
+ "structuredContent": {
+  "result": [
+   {
+    "paper_id": "PPR1381936",
+    "title": "Machine-Learning Digital Twin in Large National Survey Data Reproduces the Effect Size of Lifestyle Trials of Obesity Reduction for Diabetes Prevention",
+    "authors": "Assari S",
+    "abstract": "<h4>Background: </h4> Randomized trials are expensive, slow and limited to the few populations they enroll. A machine-learning counterfactual \"digital twin\" uses existing national survey data to estimate what would happen ...",
+    "doi": "10.20944/preprints202611.2979.v1",
+    "published_date": "2026-01-01T00:00:00",
+    "pdf_url": "",
+    "url": "https://doi.org/10.20944/preprints202611.2979.v1",
+    "source": "europepmc",
+    "updated_date": "",
+    "categories": "",
+    "keywords": "",
+    "citations": 0,
+    "references": "",
+    "extra": "{'journal': '', 'issn': '', 'is_open_access': False, 'open_access_licence': '', 'citation_count': 0, 'pmid': '', 'pmcid': ''}"
+   },
+   {
+    "paper_id": "PMID:43092638",
+    "title": "Digital Twin-Enabled Multi-Sensor Framework for Intelligent Fault Diagnosis and Predictive Maintenance of Industrial Machinery.",
+    "authors": "Labchiri FE; Bouchra A; Tabaa M; Lamane M; Ait Elmahjoub A; Hidila Z; Fentis A; Amana A",
+    "abstract": "This paper presents a multi-sensor framework for condition monitoring and intelligent fault diagnosis in rotating industrial machinery, integrating heterogeneous sensing, machine-learning-based diagnosis, MQTT communication, historical data management, and a synchronized ...",
+    "doi": "10.3390/s26227161",
+    "published_date": "2026-01-01T00:00:00",
+    "pdf_url": "https://europepmc.org/articles/PMC13808024?pdf=render",
+    "url": "https://europepmc.org/articles/PMC13808024",
+    "source": "europepmc",
+    "updated_date": "",
+    "categories": "",
+    "keywords": "Machine Learning; Fault Diagnosis; Predictive Maintenance; Mqtt; Digital Twin; Multi-sensor Monitoring",
+    "citations": 0,
+    "references": "",
+    "extra": "{'journal': '', 'issn': '', 'is_open_access': True, 'open_access_licence': '', 'citation_count': 0, 'pmid': '43092638', 'pmcid': 'PMC13808024'}"
+   },
+   {
+    "paper_id": "PMID:43155089",
+    "title": "Integrating cardiovascular digital twins and machine learning to estimate arterial stiffness.",
+    "authors": "Lalani B; Yuan EY; Sui MY; Rosen KL; Kvedar JC",
+    "abstract": "",
+    "doi": "10.1038/s41746-026-03612-3",
+    "published_date": "2026-01-01T00:00:00",
+    "pdf_url": "https://europepmc.org/articles/PMC13848804?pdf=render",
+    "url": "https://europepmc.org/articles/PMC13848804",
+    "source": "europepmc",
+    "updated_date": "",
+    "categories": "",
+    "keywords": "",
+    "citations": 0,
+    "references": "",
+    "extra": "{'journal': '', 'issn': '', 'is_open_access': True, 'open_access_licence': '', 'citation_count': 0, 'pmid': '43155089', 'pmcid': 'PMC13848804'}"
+   }
+  ]
+ },
+ "isError": false
+}

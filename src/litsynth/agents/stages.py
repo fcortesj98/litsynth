@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from litsynth.core.models import Document, Evidence, Paper, Report, ResearchBrief
 from litsynth.screening.models import ScreeningJudgement, ScreeningStage
 
-StageName = Literal["search", "screen", "retrieve", "extract", "synthesize", "verify"]
+StageName = Literal["search", "enrich", "screen", "retrieve", "extract", "synthesize", "verify"]
 
 
 class _Model(BaseModel):
@@ -31,6 +31,15 @@ class SearchOutput(_Model):
         default=(), description="Sources that failed, were skipped or found nothing."
     )
     queries: tuple[str, ...] = Field(default=(), description="The queries run, in order.")
+
+
+class EnrichInput(_Model):
+    papers: tuple[Paper, ...] = Field(description="Papers without an abstract, to be screened.")
+
+
+class EnrichOutput(_Model):
+    abstracts: dict[str, str] = Field(default_factory=dict, description="Abstract by paper key.")
+    notes: tuple[str, ...] = Field(default=(), description="Lookups that failed or were left out.")
 
 
 class ScreenItem(_Model):
@@ -102,11 +111,14 @@ class Stage:
     name: StageName
     input_model: type[BaseModel]
     output_model: type[BaseModel]
+    #: Whether ``config/pipeline.yaml`` may leave the stage out.
+    optional: bool = False
 
 
 #: The stages in pipeline order.
 STAGES: tuple[Stage, ...] = (
     Stage("search", SearchInput, SearchOutput),
+    Stage("enrich", EnrichInput, EnrichOutput, optional=True),
     Stage("screen", ScreenInput, ScreenOutput),
     Stage("retrieve", RetrieveInput, RetrieveOutput),
     Stage("extract", ExtractInput, ExtractOutput),

@@ -8,6 +8,7 @@ from litsynth.core.models import ResearchBrief
 def test_stage_order() -> None:
     assert [s.name for s in STAGES] == [
         "search",
+        "enrich",
         "screen",
         "retrieve",
         "extract",
