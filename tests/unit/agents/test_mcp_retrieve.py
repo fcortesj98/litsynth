@@ -12,11 +12,11 @@ from litsynth.agents.base import AgentDeps
 from litsynth.agents.mcp_retrieve import McpRetrieve
 from litsynth.agents.stages import RetrieveInput, RetrieveOutput
 from litsynth.core.errors import AgentDependencyError, SourceError
-from litsynth.core.models import Paper, PaperIds
+from litsynth.core.models import Paper, PaperIds, ParsedText, Section
 from litsynth.core.settings import Settings
 from litsynth.sources.base import FULLTEXT, PoolKind, SourcePool
 
-Fetch = Callable[[PaperIds], Awaitable[str]]
+Fetch = Callable[[PaperIds], Awaitable[ParsedText]]
 
 
 def paper(n: int, **ids: str) -> Paper:
@@ -24,15 +24,15 @@ def paper(n: int, **ids: str) -> Paper:
 
 
 def text(value: str, delay: float = 0.0) -> Fetch:
-    async def fetch(ids: PaperIds) -> str:
+    async def fetch(ids: PaperIds) -> ParsedText:
         await asyncio.sleep(delay)
-        return value
+        return ParsedText(text=value)
 
     return fetch
 
 
 def failing(error: BaseException) -> Fetch:
-    async def fetch(ids: PaperIds) -> str:
+    async def fetch(ids: PaperIds) -> ParsedText:
         raise error
 
     return fetch
@@ -48,7 +48,7 @@ class FakeRoute:
     def accepts(self, ids: PaperIds) -> bool:
         return getattr(ids, self.needs) is not None
 
-    async def fetch(self, ids: PaperIds) -> str:
+    async def fetch(self, ids: PaperIds) -> ParsedText:
         self.calls.append(ids)
         return await self._fetch(ids)
 
@@ -149,6 +149,18 @@ async def test_paper_with_no_matching_route() -> None:
     assert output.notes == ("doi:10.5555/p.1: no route for its identifiers",)
 
 
+async def test_sections_and_pages_are_kept() -> None:
+    sections = (Section(title="Methods", kind="methods", start=0, end=14),)
+    parsed = ParsedText(text="Methods\n\nWords", sections=sections, page_starts=(0,))
+
+    async def fetch(ids: PaperIds) -> ParsedText:
+        return parsed
+
+    agent, _ = agent_for([FakeRoute("a", fetch)])
+    [document] = (await retrieve(agent, paper(1))).documents
+    assert document.parsed == parsed
+
+
 async def test_total_time_per_paper(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(retrieve_module, "PAPER_TIMEOUT_SECONDS", 0.15)
     routes = [FakeRoute(name, text("slow", delay=1.0)) for name in "abc"]
@@ -161,13 +173,13 @@ async def test_papers_run_concurrently_up_to_the_limit(monkeypatch: pytest.Monke
     monkeypatch.setattr(retrieve_module, "MAX_CONCURRENT_PAPERS", 2)
     active = peak = 0
 
-    async def fetch(ids: PaperIds) -> str:
+    async def fetch(ids: PaperIds) -> ParsedText:
         nonlocal active, peak
         active += 1
         peak = max(peak, active)
         await asyncio.sleep(0.1)
         active -= 1
-        return "text"
+        return ParsedText(text="text")
 
     agent, _ = agent_for([FakeRoute("a", fetch)])
     start = time.perf_counter()

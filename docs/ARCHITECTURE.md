@@ -64,6 +64,7 @@ cached system prompt on both passes ([ADR 0014](adr/0014-llm-screening.md)).
 | `litsynth.screening` | Screening judgement and decision models, and the deterministic screening rules | 3 |
 | `litsynth.graph` | LangGraph state, nodes, wiring and the run entry point (checkpointing in Phase 11) | 3, 11 |
 | `litsynth.sources` | `Source` interface, MCP-backed sources and their config, generic result parser, HTTP access | 4 |
+| `litsynth.parsing` | Full texts to text with sections and pages: PDF parser interface, tagged text | 8 |
 | `litsynth.mcp_servers` | Custom FastMCP servers (the publisher TDM server, `litsynth-tdm`) | 5 |
 | `litsynth.storage` | SQLite paper registry and the vector store interface | 1, 8 |
 | `litsynth.output` | Report rendering (Markdown now; BibTeX, PDF and docx in Phase 12) | 3, 12 |
@@ -201,8 +202,11 @@ See [ADR 0011](adr/0011-fulltext-routes.md).
   Scholar's open-access PDF. A route is tried only if the paper has the identifiers it needs.
 - `McpSourcePool(kinds=FULLTEXT)` opens the servers the routes need and builds one `McpRoute`
   per route. Each call has the search sources' safeguards (rate limit, timeout, retries,
-  deny-list). An answer shorter than `min_chars` counts as no text from that route.
-- Downloaded PDFs stay under `LITSYNTH_DATA_DIR/fulltext`.
+  deny-list). An answer shorter than `min_chars`, references not counted, is no full text.
+- Downloaded PDFs stay under `LITSYNTH_DATA_DIR/fulltext`. litsynth reads them itself (`pdf_file`).
+- `litsynth.parsing` turns PDFs and tagged text into a `ParsedText`: the text with its sections
+  (title, kind, level) and pages as exact positions, which each `Document` keeps
+  ([ADR 0019](adr/0019-structured-full-text.md)). PDFs are read behind the `PdfParser` interface.
 - The `mcp_retrieve` agent (no LLM) tries the routes in order for each shortlisted paper, 4
   papers at a time, each under a total time limit; the first route with text wins and is
   recorded on the document. A paper no route can serve keeps its abstract, with a note
@@ -255,10 +259,10 @@ Sets are private by default (`data/golden/`).
 ## 12. Extension points and open questions
 
 **Extension points**: new agents (registry), new sources (MCP YAML or a direct client), new
-full-text routes (resolver), new output formats (exporters), new vector store backends.
+full-text routes (resolver), new output formats (exporters), other PDF parsers
+(`PdfParser`), new vector store backends.
 
 **Open questions** (to be settled by ADRs when the phase starts):
 
-- PDF/XML parser: GROBID vs Docling as the default.
 - Vector store backend.
 - Observability: LangSmith vs Langfuse.

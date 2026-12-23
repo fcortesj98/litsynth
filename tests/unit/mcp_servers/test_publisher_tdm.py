@@ -3,15 +3,12 @@
 All documents are tiny synthetic ones built here: no publisher content is stored.
 """
 
-import io
 import runpy
 from collections.abc import Mapping
 
 import pytest
 import respx
 from fastmcp import Client, FastMCP
-from pypdf import PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 import litsynth.mcp_servers.publisher_tdm.server as server_module
 from litsynth.core.settings import Settings
@@ -30,31 +27,10 @@ from litsynth.mcp_servers.publisher_tdm.text import (
 )
 from litsynth.sources.config import SourceSettings
 from litsynth.sources.http import SourceHttp, build_http_client
+from litsynth.testing.pdf import make_pdf
 
 DOI = "10.5555/tdm.1"
 KEY = "secret-key-123"
-
-
-def pdf(*lines: str) -> bytes:
-    writer = PdfWriter()
-    for line in lines:
-        page = writer.add_blank_page(612, 792)
-        font = DictionaryObject(
-            {
-                NameObject("/Type"): NameObject("/Font"),
-                NameObject("/Subtype"): NameObject("/Type1"),
-                NameObject("/BaseFont"): NameObject("/Helvetica"),
-            }
-        )
-        page[NameObject("/Resources")] = DictionaryObject(
-            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
-        )
-        stream = DecodedStreamObject()
-        stream.set_data(f"BT /F1 12 Tf 72 720 Td ({line}) Tj ET".encode())
-        page[NameObject("/Contents")] = writer._add_object(stream)
-    buffer = io.BytesIO()
-    writer.write(buffer)
-    return buffer.getvalue()
 
 
 JATS = b"""<?xml version="1.0"?>
@@ -88,8 +64,12 @@ ELSEVIER = b"""<full-text-retrieval-response xmlns="http://www.elsevier.com/xml/
 # --- text conversion
 
 
-def test_pdf_to_text_joins_pages() -> None:
-    assert pdf_to_text(pdf("First page", "Second page")) == "First page\n\nSecond page"
+def test_pdf_to_text_keeps_sections_and_pages() -> None:
+    data = make_pdf([["Methods", "First page."], ["Results", "Second page."]])
+    assert pdf_to_text(data) == (
+        "--- Page 1 ---\n\n# Methods\n\nFirst page.\n\n"
+        "\n--- Page 2 ---\n\n# Results\n\nSecond page."
+    )
 
 
 @pytest.mark.parametrize(
@@ -97,7 +77,7 @@ def test_pdf_to_text_joins_pages() -> None:
     [
         (b"<html>login</html>", "not a PDF"),
         (b"%PDF-1.7 truncated", "could not be read"),
-        (pdf(""), "holds no text"),
+        (make_pdf([[""]]), "holds no text"),
     ],
 )
 def test_pdf_to_text_failures(data: bytes, message: str) -> None:
@@ -107,8 +87,14 @@ def test_pdf_to_text_failures(data: bytes, message: str) -> None:
 
 def test_jats_to_text_keeps_body_titles_and_paragraphs() -> None:
     assert jats_to_text(JATS) == (
-        "Introduction\n\nSynthetic paragraph with inline markup 1.\n\nNested\n\nSecond paragraph."
+        "# Introduction\n\nSynthetic paragraph with inline markup 1.\n\n"
+        "## Nested\n\nSecond paragraph."
     )
+
+
+def test_a_title_outside_a_section_is_text() -> None:
+    xml = "<article><body><list><title>Steps</title><p>One</p></list></body></article>"
+    assert jats_to_text(xml) == "Steps\n\nOne"
 
 
 @pytest.mark.parametrize(
@@ -125,7 +111,7 @@ def test_jats_to_text_failures(xml: str, message: str) -> None:
 
 
 def test_elsevier_to_text_keeps_sections() -> None:
-    assert elsevier_to_text(ELSEVIER) == "Methods\n\nSynthetic Elsevier paragraph."
+    assert elsevier_to_text(ELSEVIER) == "# Methods\n\nSynthetic Elsevier paragraph."
 
 
 def test_elsevier_raw_text_fallback() -> None:
@@ -173,10 +159,12 @@ async def fetch(server: FastMCP, doi: str = DOI) -> tuple[bool, str]:
 
 @respx.mock
 async def test_wiley_returns_pdf_text() -> None:
-    route = respx.get(WILEY_URL + "10.5555%2Ftdm.1").respond(200, content=pdf("Wiley text"))
+    route = respx.get(WILEY_URL + "10.5555%2Ftdm.1").respond(
+        200, content=make_pdf([["Wiley text"]])
+    )
     assert await fetch(server_for("wiley", {"WILEY_TDM_TOKEN": KEY}), f" {DOI} ") == (
         False,
-        "Wiley text",
+        "--- Page 1 ---\n\nWiley text",
     )
     request = route.calls.last.request
     assert request.headers["Wiley-TDM-Client-Token"] == KEY
@@ -202,7 +190,7 @@ async def test_elsevier_sends_key_and_institution_token() -> None:
     keys = {"ELSEVIER_API_KEY": KEY, "ELSEVIER_INSTTOKEN": "inst-456"}
     assert await fetch(server_for("elsevier", keys)) == (
         False,
-        "Methods\n\nSynthetic Elsevier paragraph.",
+        "# Methods\n\nSynthetic Elsevier paragraph.",
     )
     request = route.calls.last.request
     assert request.headers["X-ELS-APIKey"] == KEY
@@ -226,7 +214,7 @@ async def test_springer_open_access_jats() -> None:
     route = respx.get(SPRINGER_URL).respond(200, content=JATS)
     is_error, text = await fetch(server_for("springer", {"SPRINGER_NATURE_API_KEY": KEY}))
     assert not is_error
-    assert text.startswith("Introduction")
+    assert text.startswith("# Introduction")
     assert route.calls.last.request.url.params["q"] == f"doi:{DOI}"
     assert route.calls.last.request.url.params["api_key"] == KEY
 

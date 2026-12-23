@@ -213,8 +213,9 @@ abstracts:
 
 # Full-text routes, tried in this order for each shortlisted paper until one returns the text
 # (docs/adr/0011-fulltext-routes.md). A route is tried only if the paper has every identifier in
-# `needs`; an answer shorter than `min_chars` (default 2000) is a message, not full text.
-# Downloaded PDFs go to {save_path}, under LITSYNTH_DATA_DIR. Only open-access or licensed routes.
+# `needs`; an answer shorter than `min_chars` (default 5000, references not counted) is a message
+# or an abstract, not full text. Downloaded PDFs go to {save_path}, under LITSYNTH_DATA_DIR;
+# `pdf_file` names the PDF a tool saves there. Only open-access or licensed routes.
 fulltext:
   pmc_by_pmcid:              # PubMed Central / Europe PMC JATS
     server: pubmed_search
@@ -242,6 +243,7 @@ fulltext:
     tool: read_arxiv_paper
     needs: [arxiv]
     arguments: {paper_id: "{arxiv}", save_path: "{save_path}"}
+    pdf_file: "{arxiv}.pdf"  # read by litsynth itself, to keep the pages and the outline
     rate_per_second: 0.33
   open_access_by_doi:        # Unpaywall and CORE (needs LITSYNTH_CONTACT_EMAIL for Unpaywall)
     server: pubmed_search
@@ -283,4 +285,5 @@ fulltext:
     needs: [doi]
     # %3A is ":". The server names the PDF after paper_id, and Windows forbids ":" in file names.
     arguments: {paper_id: "DOI%3A{doi}", save_path: "{save_path}"}
+    pdf_file: "semantic_DOI%3A{doi}.pdf"
     rate_per_second: 1

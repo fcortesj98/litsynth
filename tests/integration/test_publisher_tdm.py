@@ -56,7 +56,7 @@ async def test_publisher_route(publisher: str, tmp_path: Path) -> None:
     async with mcp_sources(CONFIG, tmp_path)(FULLTEXT) as pool:
         route = pool.routes[f"{publisher}_tdm"]
         try:
-            text, problem = await route.fetch(PaperIds(doi=doi)), ""
+            text, problem = (await route.fetch(PaperIds(doi=doi))).text, ""
         except SourceError as error:
             text, problem = "", error.detail
     print(f"{publisher} {doi}: {problem or f'{len(text)} characters'}")
@@ -64,4 +64,4 @@ async def test_publisher_route(publisher: str, tmp_path: Path) -> None:
         assert not required, problem
         assert any(reason in problem for reason in REFUSALS), problem
     else:
-        assert len(text) >= 2000
+        assert len(text) >= 5000

@@ -57,7 +57,7 @@ async def _retrieve(
                     seconds = pool.route_timeout(name)
                     try:
                         async with asyncio.timeout(seconds):
-                            text = await route.fetch(paper.ids)
+                            parsed = await route.fetch(paper.ids)
                     except TimeoutError:
                         problems.append(f"{name}: timed out after {seconds:g} s")
                     except SourceError as error:
@@ -66,7 +66,12 @@ async def _retrieve(
                         problems.append(f"{name}: unexpected error ({type(error).__name__})")
                     else:
                         return Document(
-                            paper_key=paper.key, status="full_text", text=text, route=name
+                            paper_key=paper.key,
+                            status="full_text",
+                            text=parsed.text,
+                            route=name,
+                            sections=parsed.sections,
+                            page_starts=parsed.page_starts,
                         ), None
         except TimeoutError:
             problems.append(f"stopped after {PAPER_TIMEOUT_SECONDS:g} s")

@@ -23,11 +23,13 @@ from litsynth.sources.fulltext import (
     UnavailableRoute,
     result_text,
     route_values,
+    saved_pdf,
 )
 from litsynth.sources.mcp import server_env
 from litsynth.sources.templates import fill
+from litsynth.testing.pdf import make_pdf
 
-LONG_TEXT = "A full article paragraph about maintenance. " * 60
+LONG_TEXT = "A full article paragraph about maintenance. " * 120
 
 
 def route(**spec: Any) -> RouteConfig:
@@ -108,6 +110,7 @@ def test_repository_routes_load() -> None:
     assert config.fulltext["pmc_by_pmid"].arguments["allow_browser_session"] is False
     # The server names the PDF after this value, and Windows forbids ":" in file names.
     assert ":" not in config.fulltext["semantic_scholar_oa"].arguments["paper_id"]
+    assert config.fulltext["arxiv"].pdf_file == "{arxiv}.pdf"
 
 
 def test_fixed_env_is_passed_to_stdio_servers_only() -> None:
@@ -175,11 +178,13 @@ async def test_route_returns_full_text(fixture_text: Callable[..., str], tmp_pat
         needs=["pmcid"],
         arguments={"source": {"kind": "pmcid", "value": "{pmcid}"}, "output_format": "json"},
         text_path="content",
+        min_chars=2000,
     )
     pmc = mcp_route(session, spec, tmp_path)
     assert not pmc.accepts(PaperIds(doi="10.5555/x1"))
-    text = await pmc.fetch(PaperIds(pmcid="PMC4718703"))
-    assert text.startswith("### Section 1")
+    parsed = await pmc.fetch(PaperIds(pmcid="PMC4718703"))
+    assert parsed.text.startswith("Section 1\n\nSynthetic paragraph")
+    assert parsed.sections[0].title == "Section 1"
     assert session.arguments == [
         {"source": {"kind": "pmcid", "value": "PMC4718703"}, "output_format": "json"}
     ]
@@ -193,7 +198,7 @@ async def test_route_returns_full_text(fixture_text: Callable[..., str], tmp_pat
             "content",
             r"no full text \(0 characters\): no_body; .*HTTP 422",
         ),
-        ("read_semantic_paper_no_pdf.json", None, r"\(72 characters\): Error: Could not find PDF"),
+        ("read_semantic_paper_no_pdf.json", None, r"\(\d+ characters\): Error: Could not find PDF"),
         ("read_semantic_paper_not_a_pdf.json", None, "does not contain a PDF header"),
         ("read_arxiv_paper_missing.json", None, "no full text"),
     ],
@@ -209,6 +214,56 @@ async def test_route_without_text_is_a_source_error(
     spec = route(text_path=text_path)
     with pytest.raises(SourceError, match=message):
         await mcp_route(session, spec, tmp_path).fetch(PaperIds(doi="10.5555/x1"))
+
+
+def article(*extra: str) -> bytes:
+    """A two-page PDF long enough to be a full text."""
+    line = "An ordinary line of the article about the maintenance of turbines."
+    return make_pdf([["1 Introduction", *[line] * 45], ["2 Methods", *[line] * 45, *extra]])
+
+
+def answer(text: str) -> RecordedSession:
+    return RecordedSession(CallToolResult(content=[], structuredContent={"result": text}))
+
+
+@pytest.mark.parametrize("file", ["cs/0112017.pdf", "cs_0112017.pdf"])
+async def test_saved_pdf_is_read_instead_of_the_answer(tmp_path: Path, file: str) -> None:
+    (tmp_path / file).parent.mkdir(exist_ok=True)
+    (tmp_path / file).write_bytes(article())
+    spec = route(needs=["arxiv"], arguments={"id": "{arxiv}"}, pdf_file="{arxiv}.pdf")
+    parsed = await mcp_route(answer("flat text"), spec, tmp_path).fetch(
+        PaperIds(arxiv="cs/0112017")
+    )
+    assert [(s.title, parsed.page_at(s.start)) for s in parsed.sections] == [
+        ("1 Introduction", 1),
+        ("2 Methods", 2),
+    ]
+
+
+async def test_answer_is_used_without_a_readable_pdf(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    spec = route(pdf_file="{doi}.pdf")
+    ids = PaperIds(doi="10.5555/x1")
+    fetched = await mcp_route(answer(LONG_TEXT), spec, tmp_path).fetch(ids)
+    assert fetched.page_starts == ()
+    (tmp_path / "10.5555_x1.pdf").write_bytes(b"<html>")
+    assert await mcp_route(answer(LONG_TEXT), spec, tmp_path).fetch(ids) == fetched
+    assert "could not read the saved PDF: the response is not a PDF" in caplog.text
+
+
+def test_saved_pdf_stays_in_the_folder(tmp_path: Path) -> None:
+    folder = tmp_path / "fulltext"
+    folder.mkdir()
+    (tmp_path / "x.pdf").write_bytes(b"%PDF")
+    assert saved_pdf("{doi}.pdf", {"doi": "../x"}, folder) is None
+    assert saved_pdf("{doi}.pdf", {"doi": "x"}, tmp_path) == (tmp_path / "x.pdf").resolve()
+
+
+async def test_an_abstract_with_a_long_reference_list_is_not_full_text(tmp_path: Path) -> None:
+    text = "## Abstract\n\nShort words.\n\n## References\n\n" + "Smith 2020. " * 600
+    with pytest.raises(SourceError, match=r"no full text \(\d\d characters\)"):
+        await mcp_route(answer(text), route(), tmp_path).fetch(PaperIds(doi="10.5555/x1"))
 
 
 async def test_unavailable_route() -> None:
@@ -271,8 +326,8 @@ async def test_pool_opens_routes_only_when_asked(tmp_path: Path) -> None:
         assert list(pool.routes) == ["ok", "gone"]
         assert pool.skipped_routes == {"paid": "needs K in .env"}
         assert save_path.is_dir()
-        text = await pool.routes["ok"].fetch(PaperIds(doi="10.5555/x1"))
-        assert text.startswith("10.5555/x1 saved in fulltext: A full article")
+        parsed = await pool.routes["ok"].fetch(PaperIds(doi="10.5555/x1"))
+        assert parsed.text.startswith("10.5555/x1 saved in fulltext: A full article")
         with pytest.raises(SourceError, match="has no tool 'missing'"):
             await pool.routes["gone"].fetch(PaperIds(doi="10.5555/x1"))
         assert pool.route_timeout("ok") == 150.0

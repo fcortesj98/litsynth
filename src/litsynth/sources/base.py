@@ -12,7 +12,7 @@ from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from litsynth.core.models import Paper, PaperIds
+from litsynth.core.models import Paper, PaperIds, ParsedText
 
 
 class SourceQuery(BaseModel):
@@ -45,7 +45,7 @@ class FulltextRoute(Protocol):
         """Whether this route can be tried for a paper with ``ids``."""
         ...
 
-    async def fetch(self, ids: PaperIds) -> str: ...
+    async def fetch(self, ids: PaperIds) -> ParsedText: ...
 
 
 class DoiLookup(Protocol):
