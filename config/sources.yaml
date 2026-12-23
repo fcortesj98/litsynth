@@ -200,6 +200,17 @@ web:
     fields: {abstract: snippet}
     rate_per_second: 1
 
+# Lookups for papers found without an abstract (mostly from Crossref), tried in this order before
+# screening (docs/adr/0016-abstract-lookup.md). {dois}: up to `batch_size` DOIs, joined by "|".
+abstracts:
+  openalex_by_doi:           # finds about half of them; set OPENALEX_API_KEY for your own budget
+    server: paper_search
+    tool: search_openalex
+    arguments: {query: "", max_results: 100, filter: "doi:{dois}"}
+    batch_size: 50
+    error_log: "OpenAlex search (failed|error)"
+    rate_per_second: 5
+
 # Full-text routes, tried in this order for each shortlisted paper until one returns the text
 # (docs/adr/0011-fulltext-routes.md). A route is tried only if the paper has every identifier in
 # `needs`; an answer shorter than `min_chars` (default 2000) is a message, not full text.

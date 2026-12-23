@@ -11,6 +11,8 @@ from typing import Any, Protocol
 from litsynth.agents.base import Agent
 from litsynth.agents.pipeline import ScreeningSettings
 from litsynth.agents.stages import (
+    EnrichInput,
+    EnrichOutput,
     ExtractInput,
     ExtractOutput,
     RetrieveInput,
@@ -72,6 +74,7 @@ class PipelineNodes:
             "search": _stoppable("search", self._search),
             "dedupe": _stoppable("dedupe", self._dedupe),
             "prefilter": _stoppable("prefilter", self._prefilter),
+            "enrich": _stoppable("enrich", self._enrich),
             "screen_abstract": _stoppable("screen_abstract", self._screen_abstract),
             "retrieve": _stoppable("retrieve", self._retrieve),
             "screen_full": _stoppable("screen_full", self._screen_full),
@@ -100,6 +103,29 @@ class PipelineNodes:
             if decision is not None:
                 decisions[paper.key] = decision
         return {"decisions": decisions}
+
+    async def _enrich(self, state: RunState, update: Update) -> Update:
+        """Fill in missing abstracts of the papers left to screen; never replaces one."""
+        missing = [p for p in state.papers if p.key not in state.decisions and not p.abstract]
+        if not missing:
+            return update
+        found: dict[str, str] = {}
+        notes: tuple[str, ...] = ()
+        if "enrich" in self.agents:
+            output = await self.agents["enrich"](EnrichInput(papers=tuple(missing)))
+            assert isinstance(output, EnrichOutput)  # noqa: S101
+            keys = {p.key for p in missing}
+            found = {k: text for k, text in output.abstracts.items() if k in keys and text}
+            notes = output.notes
+        left = len(missing) - len(found)
+        summary = (
+            f"{len(found)} of {len(missing)} missing abstracts found; screened without one: {left}"
+        )
+        papers = tuple(
+            p.model_copy(update={"abstract": found[p.key]}) if p.key in found else p
+            for p in state.papers
+        )
+        return {"papers": papers, "enrich_notes": (*notes, summary)}
 
     async def _screen(
         self,

@@ -32,7 +32,8 @@ flowchart LR
     Q[Research brief] --> S[Search]
     S --> D[Deduplicate]
     D --> P[Pre-filter<br/>metadata]
-    P --> SA[Screen<br/>abstracts]
+    P --> EN[Look up missing<br/>abstracts]
+    EN --> SA[Screen<br/>abstracts]
     SA --> A{Human approval<br/>optional}
     A --> R[Retrieve full text<br/>shortlist only]
     R --> SF[Screen<br/>full text]
@@ -101,6 +102,7 @@ graph over a typed `RunState`:
 | `search` | agent | `candidates` |
 | `dedupe` | plain Python | `papers` |
 | `prefilter` | plain Python | `decisions` (rejections by rules) |
+| `enrich` | agent, optional | `papers` (missing abstracts filled in), `enrich_notes` |
 | `screen_abstract` | agent, in batches | `decisions` (`rejected`, `ambiguous`, `shortlisted`) |
 | `retrieve` | agent | `documents` for the shortlist, highest score first, up to `max_full_text` |
 | `screen_full` | agent, in batches | `decisions` (`accepted`, `no_pdf`, or downgraded) |
@@ -180,6 +182,11 @@ See [ADR 0009](adr/0009-source-layer.md) and [ADR 0010](adr/0010-mcp-first-sourc
   (`search: [a, b]`). They run together as a `SearchGroup`: results are concatenated and
   deduplicated by the next node, one failing agent becomes a note, and the stage fails only if
   every agent fails.
+
+- The `abstract_lookup` agent (no LLM, optional `enrich` stage) looks up missing abstracts by DOI
+  before screening, through the `abstracts:` entries of `config/sources.yaml` (OpenAlex), opened as
+  the pool kind `ABSTRACTS`. The run says how many papers were screened without an abstract
+  (`RunState.enrich_notes`, printed by the CLI; [ADR 0016](adr/0016-abstract-lookup.md)).
 
 ## 8. Full-text resolution — *in progress (Phase 5)*
 

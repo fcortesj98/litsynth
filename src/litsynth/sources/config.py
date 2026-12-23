@@ -20,6 +20,7 @@ from litsynth.sources.parsing import DEFAULT_FIELDS
 from litsynth.sources.safety import check_tool
 from litsynth.sources.templates import (
     ID_PLACEHOLDERS,
+    LOOKUP_PLACEHOLDERS,
     PLACEHOLDERS,
     ROUTE_PLACEHOLDERS,
     placeholders,
@@ -103,6 +104,13 @@ class ServerConfig(_Model):
         return [name for name in self.enabled_if_env if not environ.get(name)]
 
 
+def _check_pattern(pattern: str | None) -> None:
+    try:
+        re.compile(pattern or "")
+    except re.error as error:
+        raise ValueError(f"invalid `error_log` pattern: {error}") from error
+
+
 class SourceConfig(SourceSettings):
     """One search tool of one server, used as a source."""
 
@@ -154,10 +162,7 @@ class SourceConfig(SourceSettings):
             unknown = used - PLACEHOLDERS
         except ValueError as error:
             raise ValueError(f"invalid argument template: {error}") from error
-        try:
-            re.compile(self.error_log or "")
-        except re.error as error:
-            raise ValueError(f"invalid `error_log` pattern: {error}") from error
+        _check_pattern(self.error_log)
         bad_fields = sorted(set(self.fields) - set(DEFAULT_FIELDS))
         if bad_fields:
             raise ValueError(f"unknown fields {bad_fields}; use {sorted(DEFAULT_FIELDS)}")
@@ -221,6 +226,32 @@ class RouteConfig(SourceSettings):
         return not self.doi_prefixes or (ids.doi or "").startswith(self.doi_prefixes)
 
 
+class LookupConfig(SourceSettings):
+    """One tool of one server that returns records, with abstracts, for a list of DOIs."""
+
+    server: str = Field(min_length=1)
+    tool: str = Field(min_length=1)
+    arguments: dict[str, Any] = Field(
+        description="Tool arguments; {dois} is the DOIs of a batch, joined by `|`."
+    )
+    batch_size: int = Field(default=50, ge=1, le=500, description="Most DOIs per call.")
+    error_log: str | None = Field(
+        default=None, min_length=1, description="As for sources (stdio only)."
+    )
+
+    @model_validator(mode="after")
+    def _check_template(self) -> Self:
+        check_tool(self.tool)
+        _check_pattern(self.error_log)
+        try:
+            used = set(placeholders(self.arguments))
+        except ValueError as error:
+            raise ValueError(f"invalid argument template: {error}") from error
+        if used != LOOKUP_PLACEHOLDERS:
+            raise ValueError(f"arguments must use {{dois}} and nothing else, got {sorted(used)}")
+        return self
+
+
 class SourcesConfig(_Model):
     servers: dict[str, ServerConfig] = Field(default_factory=dict)
     sources: dict[str, SourceConfig] = Field(default_factory=dict)
@@ -230,17 +261,25 @@ class SourcesConfig(_Model):
     web: dict[str, SourceConfig] = Field(
         default_factory=dict, description="Web search sources, used by web research agents."
     )
+    abstracts: dict[str, LookupConfig] = Field(
+        default_factory=dict, description="Abstract lookups by DOI, tried in this order."
+    )
 
     @model_validator(mode="after")
     def _check_servers(self) -> Self:
-        kinds = (("source", self.sources), ("route", self.fulltext), ("web source", self.web))
+        kinds = (
+            ("source", self.sources),
+            ("route", self.fulltext),
+            ("web source", self.web),
+            ("lookup", self.abstracts),
+        )
         for kind, entries in kinds:
             for name, entry in entries.items():
                 if entry.server not in self.servers:
                     raise ValueError(f"{kind} {name!r} names unknown server {entry.server!r}")
-        for name, source in {**self.sources, **self.web}.items():
-            if source.error_log and self.servers[source.server].transport != "stdio":
-                raise ValueError(f"source {name!r}: `error_log` needs a stdio server")
+        for entry in self._with_error_log():
+            if self.servers[entry.server].transport != "stdio":
+                raise ValueError(f"tool {entry.tool!r}: `error_log` needs a stdio server")
         shared = sorted(set(self.sources) & set(self.web))
         if shared:
             raise ValueError(f"names used in both `sources` and `web`: {shared}")
@@ -248,9 +287,16 @@ class SourcesConfig(_Model):
 
     @property
     def logged_servers(self) -> set[str]:
-        """Servers whose stderr a source needs, to find errors (`SourceConfig.error_log`)."""
-        entries = [*self.sources.values(), *self.web.values()]
-        return {source.server for source in entries if source.error_log}
+        """Servers whose stderr is needed to find errors (`SourceConfig.error_log`)."""
+        return {entry.server for entry in self._with_error_log()}
+
+    def _with_error_log(self) -> list[SourceConfig | LookupConfig]:
+        entries: list[SourceConfig | LookupConfig] = [
+            *self.sources.values(),
+            *self.web.values(),
+            *self.abstracts.values(),
+        ]
+        return [entry for entry in entries if entry.error_log]
 
     @property
     def enabled(self) -> dict[str, SourceConfig]:
@@ -262,21 +308,24 @@ class SourcesConfig(_Model):
         """Web sources that are enabled, on a server that is enabled."""
         return self._enabled(self.web)
 
-    def _enabled(self, entries: dict[str, SourceConfig]) -> dict[str, SourceConfig]:
+    def _enabled[T: SourceConfig | RouteConfig | LookupConfig](
+        self, entries: dict[str, T]
+    ) -> dict[str, T]:
         return {
-            name: source
-            for name, source in entries.items()
-            if source.enabled and self.servers[source.server].enabled
+            name: entry
+            for name, entry in entries.items()
+            if entry.enabled and self.servers[entry.server].enabled
         }
 
     @property
     def enabled_routes(self) -> dict[str, RouteConfig]:
         """Full-text routes that are enabled, on a server that is enabled, in order."""
-        return {
-            name: route
-            for name, route in self.fulltext.items()
-            if route.enabled and self.servers[route.server].enabled
-        }
+        return self._enabled(self.fulltext)
+
+    @property
+    def enabled_lookups(self) -> dict[str, LookupConfig]:
+        """Abstract lookups that are enabled, on a server that is enabled, in order."""
+        return self._enabled(self.abstracts)
 
     @classmethod
     def load(cls, path: Path) -> Self:

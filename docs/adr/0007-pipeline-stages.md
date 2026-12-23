@@ -1,6 +1,6 @@
 # 0007. Pipeline stages and stage contracts
 
-- **Status:** accepted
+- **Status:** accepted; [0016](0016-abstract-lookup.md) adds the optional `enrich` stage
 - **Date:** 2026-12-04
 
 ## Context

@@ -22,9 +22,17 @@ from mcp import ClientSession, StdioServerParameters
 
 from litsynth.core.errors import SourceError
 from litsynth.core.models import Paper
-from litsynth.sources.base import SEARCH, FulltextRoute, PoolKind, Source, SourceQuery
+from litsynth.sources.base import (
+    SEARCH,
+    DoiLookup,
+    FulltextRoute,
+    PoolKind,
+    Source,
+    SourceQuery,
+)
 from litsynth.sources.calls import ToolSession, call_tool
 from litsynth.sources.config import (
+    LookupConfig,
     RouteConfig,
     ServerConfig,
     SourceConfig,
@@ -33,6 +41,7 @@ from litsynth.sources.config import (
 )
 from litsynth.sources.fulltext import McpRoute, UnavailableRoute
 from litsynth.sources.http import RateLimiter, Sleep
+from litsynth.sources.lookup import McpLookup, UnavailableLookup
 from litsynth.sources.parsing import ToolResultError, extract_records, parse_records
 from litsynth.sources.server_log import ServerLog, WatchedSession
 from litsynth.sources.templates import render
@@ -132,7 +141,7 @@ class McpSourcePool:
 
     Use as ``async with McpSourcePool(config) as pool: ... pool.sources ...``; the servers stop
     on exit. ``kinds`` says what to open: scholarly ``sources``, full-text ``routes``, ``web``
-    sources (also in ``sources``), or several.
+    sources (also in ``sources``), ``abstracts`` for the ``lookups``, or several.
     ``open_session`` replaces the stdio launcher in tests.
     """
 
@@ -159,6 +168,9 @@ class McpSourcePool:
         self.routes: dict[str, FulltextRoute] = {}
         #: Routes left out because their server needs variables that are not set.
         self.skipped_routes: dict[str, str] = {}
+        self.lookups: dict[str, DoiLookup] = {}
+        #: Lookups left out because their server needs variables that are not set.
+        self.skipped_lookups: dict[str, str] = {}
         self._sessions: dict[str, ClientSession] = {}
 
     def _connection(self, server: ServerConfig) -> Connection:
@@ -198,7 +210,11 @@ class McpSourcePool:
         """Longest one fetch through route ``name`` may take, retries included."""
         return self.config.fulltext[name].total_timeout_seconds
 
-    def _with_env[T: SourceConfig | RouteConfig](
+    def lookup_timeout(self, name: str) -> float:
+        """Longest lookup ``name`` may take, all batches and retries included."""
+        return self.config.abstracts[name].total_timeout_seconds
+
+    def _with_env[T: SourceConfig | RouteConfig | LookupConfig](
         self, entries: Mapping[str, T], skipped: dict[str, str]
     ) -> dict[str, T]:
         """``entries`` whose server has the variables it needs; the others go to ``skipped``."""
@@ -224,13 +240,15 @@ class McpSourcePool:
         )
         return self._logs[server].session(parameters)
 
-    def _session_for(self, source: SourceConfig) -> ToolSession:
-        """The session ``source`` calls, checking empty answers against the log if it can."""
-        session = self._sessions[source.server]
-        log = self._logs.get(source.server)
-        if log is None or source.error_log is None:
+    def _session_for(
+        self, entry: SourceConfig | LookupConfig, results_path: str | None = None
+    ) -> ToolSession:
+        """The session ``entry`` calls, checking empty answers against the log if it can."""
+        session = self._sessions[entry.server]
+        log = self._logs.get(entry.server)
+        if log is None or entry.error_log is None:
             return session
-        return WatchedSession(session, log, source.error_log, source.results_path)
+        return WatchedSession(session, log, entry.error_log, results_path)
 
     async def _start(self, servers: set[str]) -> dict[str, str]:
         """Open a session per server; return why each server that failed could not start."""
@@ -249,7 +267,7 @@ class McpSourcePool:
         return failures
 
     def _problem(
-        self, entry: SourceConfig | RouteConfig, failures: Mapping[str, str]
+        self, entry: SourceConfig | RouteConfig | LookupConfig, failures: Mapping[str, str]
     ) -> str | None:
         if entry.server in failures:
             return failures[entry.server]
@@ -266,14 +284,18 @@ class McpSourcePool:
         routes = self._with_env(
             self.config.enabled_routes if "fulltext" in self.kinds else {}, self.skipped_routes
         )
+        lookups = self._with_env(
+            self.config.enabled_lookups if "abstracts" in self.kinds else {}, self.skipped_lookups
+        )
         servers = {e.server for e in sources.values()} | {e.server for e in routes.values()}
+        servers |= {e.server for e in lookups.values()}
         failures = await self._start(servers)
         for name, source in sources.items():
             problem = self._problem(source, failures)
             self.sources[name] = (
                 UnavailableSource(name, problem)
                 if problem
-                else McpSource(name, source, self._session_for(source))
+                else McpSource(name, source, self._session_for(source, source.results_path))
             )
         if routes:
             self.save_path.mkdir(parents=True, exist_ok=True)
@@ -283,6 +305,13 @@ class McpSourcePool:
                 UnavailableRoute(name, route, problem)
                 if problem
                 else McpRoute(name, route, self._sessions[route.server], self.save_path)
+            )
+        for name, lookup in lookups.items():
+            problem = self._problem(lookup, failures)
+            self.lookups[name] = (
+                UnavailableLookup(name, lookup, problem)
+                if problem
+                else McpLookup(name, lookup, self._session_for(lookup))
             )
         return self
 

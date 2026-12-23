@@ -252,6 +252,8 @@ def run(
         err.print(f"Query: {query}", highlight=False)
     for note in result.state.search_notes:
         err.print(f"[yellow]Search:[/] {note}", highlight=False)
+    for note in result.state.enrich_notes:
+        err.print(f"[yellow]Abstracts:[/] {note}", highlight=False)
     routes = Counter(d.route for d in result.state.documents if d.status == "full_text")
     if routes:
         by_route = ", ".join(f"{route} {n}" for route, n in routes.most_common())

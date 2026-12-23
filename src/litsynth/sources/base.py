@@ -5,7 +5,7 @@ server declared in ``config/sources.yaml``. Both return `Paper` records. See
 ``docs/adr/0009-source-layer.md``.
 """
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from datetime import date
 from typing import Literal, Protocol, runtime_checkable
@@ -48,15 +48,27 @@ class FulltextRoute(Protocol):
     async def fetch(self, ids: PaperIds) -> str: ...
 
 
-#: What a pool opens: scholarly search sources, full-text routes, web search sources.
-PoolKind = Literal["search", "fulltext", "web"]
+class DoiLookup(Protocol):
+    """A way to get abstracts by DOI. Raises `SourceError` when it cannot answer."""
+
+    name: str
+    batch_size: int
+
+    async def find(self, dois: Sequence[str]) -> dict[str, str]:
+        """Abstracts by DOI, for those of ``dois`` that have one. At most `batch_size` DOIs."""
+        ...
+
+
+#: What a pool opens: scholarly search sources, full-text routes, web search sources, lookups.
+PoolKind = Literal["search", "fulltext", "web", "abstracts"]
 SEARCH: tuple[PoolKind, ...] = ("search",)
 FULLTEXT: tuple[PoolKind, ...] = ("fulltext",)
 WEB: tuple[PoolKind, ...] = ("web",)
+ABSTRACTS: tuple[PoolKind, ...] = ("abstracts",)
 
 
 class SourcePool(Protocol):
-    """Sources and full-text routes, open for the duration of an ``async with`` block."""
+    """Sources, full-text routes and lookups, open for the duration of an ``async with`` block."""
 
     @property
     def sources(self) -> Mapping[str, Source]:
@@ -92,6 +104,20 @@ class SourcePool(Protocol):
 
     def route_timeout(self, name: str) -> float:
         """Longest one fetch through route ``name`` may take, retries included."""
+        ...
+
+    @property
+    def lookups(self) -> Mapping[str, DoiLookup]:
+        """The enabled abstract lookups, in the order they are tried."""
+        ...
+
+    @property
+    def skipped_lookups(self) -> Mapping[str, str]:
+        """Lookups left out, with the reason (e.g. a missing API key)."""
+        ...
+
+    def lookup_timeout(self, name: str) -> float:
+        """Longest lookup ``name`` may take, all batches and retries included."""
         ...
 
 
