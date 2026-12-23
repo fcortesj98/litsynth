@@ -8,10 +8,9 @@ import json
 import re
 from collections.abc import Callable
 from datetime import timedelta
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
-from mcp import ClientSession
 from mcp.shared.exceptions import McpError
 from mcp.types import CallToolResult, TextContent
 
@@ -27,6 +26,17 @@ TRANSIENT_ERROR = re.compile(
 )
 #: Keys whose string values explain an error in a JSON error body.
 _ERROR_KEYS = re.compile(r"error|message|detail|warning|reason", re.IGNORECASE)
+
+
+class ToolSession(Protocol):
+    """The part of an MCP ``ClientSession`` that calls need."""
+
+    async def call_tool(
+        self,
+        name: str,
+        arguments: dict[str, Any] | None = None,
+        read_timeout_seconds: timedelta | None = None,
+    ) -> CallToolResult: ...
 
 
 def error_text(content: list[object]) -> str:
@@ -58,7 +68,7 @@ def error_summary(text: str) -> str:
 
 
 async def call_tool(
-    session: ClientSession,
+    session: ToolSession,
     name: str,
     tool: str,
     arguments: dict[str, Any],

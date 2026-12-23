@@ -131,6 +131,16 @@ class SourceConfig(SourceSettings):
         default_factory=dict,
         description="Paper field -> record path, overriding parsing.DEFAULT_FIELDS.",
     )
+    error_log: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Regex for the server's stderr lines that mean this search failed, for "
+        "servers that answer a failed search with an empty list (stdio only).",
+    )
+    hides_errors: bool = Field(
+        default=False,
+        description="The server can hide failures without a trace; notes on empty results say so.",
+    )
 
     @model_validator(mode="after")
     def _check_template(self) -> Self:
@@ -139,6 +149,10 @@ class SourceConfig(SourceSettings):
             unknown = set(placeholders(self.arguments)) - PLACEHOLDERS
         except ValueError as error:
             raise ValueError(f"invalid argument template: {error}") from error
+        try:
+            re.compile(self.error_log or "")
+        except re.error as error:
+            raise ValueError(f"invalid `error_log` pattern: {error}") from error
         bad_fields = sorted(set(self.fields) - set(DEFAULT_FIELDS))
         if bad_fields:
             raise ValueError(f"unknown fields {bad_fields}; use {sorted(DEFAULT_FIELDS)}")
@@ -219,10 +233,19 @@ class SourcesConfig(_Model):
             for name, entry in entries.items():
                 if entry.server not in self.servers:
                     raise ValueError(f"{kind} {name!r} names unknown server {entry.server!r}")
+        for name, source in {**self.sources, **self.web}.items():
+            if source.error_log and self.servers[source.server].transport != "stdio":
+                raise ValueError(f"source {name!r}: `error_log` needs a stdio server")
         shared = sorted(set(self.sources) & set(self.web))
         if shared:
             raise ValueError(f"names used in both `sources` and `web`: {shared}")
         return self
+
+    @property
+    def logged_servers(self) -> set[str]:
+        """Servers whose stderr a source needs, to find errors (`SourceConfig.error_log`)."""
+        entries = [*self.sources.values(), *self.web.values()]
+        return {source.server for source in entries if source.error_log}
 
     @property
     def enabled(self) -> dict[str, SourceConfig]:

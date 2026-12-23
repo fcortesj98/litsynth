@@ -300,6 +300,7 @@ def test_server_env_passes_only_what_is_set() -> None:
         "HTTPS_PROXY": "http://proxy.example:8080",
         "UV_INDEX_URL": "https://mirror.example/simple",
         "PAPER_SEARCH_MCP_OPENALEX_EMAIL": "team@example.org",
+        "COLUMNS": "1000",
     }
 
 
@@ -322,7 +323,7 @@ def test_default_opener_uses_stdio_with_the_server_env() -> None:
     connection = client.connections["paper_search"]
     assert connection["transport"] == "stdio"
     assert connection["command"] == "uvx"
-    assert connection["env"] == {"HTTPS_PROXY": "http://proxy.example:8080"}
+    assert connection["env"] == {"HTTPS_PROXY": "http://proxy.example:8080", "COLUMNS": "1000"}
     assert McpSourcePool(cfg).environ is not None
 
 

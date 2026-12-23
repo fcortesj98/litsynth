@@ -28,7 +28,9 @@ agents.
   search with a note; the others are unaffected. Sources skipped for a missing key (e.g.
   Google Scholar without `SERPAPI_API_KEY`) are noted too.
 - The search fails with `SearchError` only if no source could be searched. A source that
-  answers with no results counts as searched.
+  answers with no results counts as searched. If its server can hide failures, the note says
+  "no results (the server may hide errors)"
+  ([ADR 0015](../../../../docs/adr/0015-hidden-source-errors.md)).
 
 ## Cost
 

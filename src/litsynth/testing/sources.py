@@ -53,11 +53,13 @@ class FakeSourcePool:
         skipped: Mapping[str, str] | None = None,
         timeout: float = 5.0,
         max_queries: Mapping[str, int] | None = None,
+        hides_errors: Collection[str] = (),
     ) -> None:
         self.sources = {name: FakeSource(name, b) for name, b in sources.items()}
         self.skipped = dict(skipped or {})
         self.timeout = timeout
         self.query_limits = dict(max_queries or {})
+        self.error_hiders = frozenset(hides_errors)
         self.kinds: list[Collection[PoolKind]] = []
         self.closed = False
 
@@ -66,6 +68,9 @@ class FakeSourcePool:
 
     def max_queries(self, name: str) -> int | None:
         return self.query_limits.get(name)
+
+    def hides_errors(self, name: str) -> bool:
+        return name in self.error_hiders
 
     def factory(self) -> SourcePoolFactory:
         """A factory that records the kinds asked for and opens this pool."""
