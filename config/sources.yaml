@@ -8,10 +8,15 @@
 # Per-source limits (defaults): rate_per_second (1), max_retries (3), timeout_seconds per call
 # (30) and total_timeout_seconds per search, retries included (90). A source that fails or runs
 # out of time is dropped from that search with a note; the run continues with the others.
+#
+# Some servers answer a failed search with an empty list (docs/adr/0015-hidden-source-errors.md).
+# `error_log` is a regex for the lines they write to stderr when that happens; `hides_errors`
+# marks a source whose failures leave no trace, so its "no results" note says so.
 
 servers:
   # https://github.com/openags/paper-search-mcp (MIT). Pinned to a commit: release 0.1.4 has a
   # broken HAL tool. `mcp<2` because the server is written for the MCP SDK 1.x. Needs git.
+  # When changing the commit, check the `error_log` patterns below against the new code.
   paper_search:
     command: uvx
     args:
@@ -24,6 +29,8 @@ servers:
       PAPER_SEARCH_MCP_OPENALEX_EMAIL: LITSYNTH_CONTACT_EMAIL
       PAPER_SEARCH_MCP_OPENALEX_API_KEY: OPENALEX_API_KEY
       PAPER_SEARCH_MCP_SEMANTIC_SCHOLAR_API_KEY: SEMANTIC_SCHOLAR_API_KEY
+    fixed_env:
+      COLUMNS: "1000"   # keeps each log message on one line, for the `error_log` patterns below
 
   # https://github.com/u9401066/pubmed-search-mcp (Apache-2.0). PubMed and Europe PMC are
   # biomedical: disable them below for questions far from medicine and life sciences.
@@ -88,12 +95,14 @@ sources:
     tool: search_openalex
     arguments: {query: "{text}", max_results: "{limit}", filter: "from_publication_date:{since}"}
     id_type: openalex
+    error_log: "OpenAlex search (failed|error)"
     rate_per_second: 5
   crossref:
     server: paper_search
     tool: search_crossref
     arguments: {query: "{text}", max_results: "{limit}", filter: "from-pub-date:{since}"}
     fields: {publication_type: categories}   # this server puts the Crossref type there
+    error_log: "Error searching CrossRef|Unexpected error in CrossRef search"
     rate_per_second: 5
   arxiv:
     server: paper_search
@@ -102,16 +111,20 @@ sources:
     # arXiv looks for that exact phrase and multi-word queries find almost nothing.
     arguments: {query: "{text_terms}", max_results: "{limit}"}
     id_type: arxiv
+    hides_errors: true        # HTTP 429 is reported, but not HTTP 5xx or network errors
     rate_per_second: 0.33     # arXiv asks for at most one request every 3 seconds
   semantic_scholar:
     server: paper_search
     tool: search_semantic
     arguments: {query: "{text}", max_results: "{limit}", year: "{since_year}-"}
     id_type: s2
+    # Most failures are tool errors already. KeyError 'data' can just mean "no matches".
+    error_log: "Semantic Scholar search error: (?!'data')"
     rate_per_second: 1        # shared public rate; set SEMANTIC_SCHOLAR_API_KEY for your own
   hal:
     server: paper_search
     tool: search_hal
+    error_log: "HAL search failed"
     arguments: {query: "{text}", max_results: "{limit}"}
     rate_per_second: 2
   pubmed:

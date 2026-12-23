@@ -87,6 +87,12 @@ def test_empty_file_means_no_sources(tmp_path: Path) -> None:
         ),
         (SOURCE, {"s": {**SERVER, "enabled_if_env": ["not-a-name"]}}, "variable name"),
         ({**SOURCE, "max_limit": 0}, {"s": SERVER}, "max_limit"),
+        ({**SOURCE, "error_log": "(unclosed"}, {"s": SERVER}, "invalid `error_log` pattern"),
+        (
+            {**SOURCE, "error_log": "failed"},
+            {"s": {"transport": "streamable_http", "url": "https://x"}},
+            "needs a stdio server",
+        ),
     ],
 )
 def test_invalid_config_raises(

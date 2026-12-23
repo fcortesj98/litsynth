@@ -1,6 +1,7 @@
 # 0010. MCP-first sources
 
-- **Status:** accepted; supersedes the direct-client part of [0009](0009-source-layer.md)
+- **Status:** accepted; supersedes the direct-client part of [0009](0009-source-layer.md);
+  empty answers are amended by [0015](0015-hidden-source-errors.md)
 - **Date:** 2026-12-04
 
 ## Context
@@ -50,9 +51,9 @@ writing our own clients repeats their work and makes every new source a code cha
   under `total_timeout_seconds` (default 90 s, retries included), so one slow source never holds
   up a run for long. Any failure of one source, including a server that crashes mid-search, drops
   only that source and adds a note to the run; the search fails only when no source could be
-  searched. A source that answers with no results counts as searched: some servers return an
-  empty list when they are rate-limited, which cannot be told apart from "no matches", and
-  retrying every empty answer would waste calls (and paid SerpApi searches).
+  searched. A source that answers with no results counts as searched, and empty answers are not
+  retried by themselves: that would waste calls (and paid SerpApi searches). Servers that return
+  an empty list when a search fails are handled in [ADR 0015](0015-hidden-source-errors.md).
 
 ## Consequences
 

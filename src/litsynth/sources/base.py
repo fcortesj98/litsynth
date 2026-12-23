@@ -76,6 +76,10 @@ class SourcePool(Protocol):
         """Most queries source ``name`` runs per search, or None for all."""
         ...
 
+    def hides_errors(self, name: str) -> bool:
+        """Whether an empty answer from source ``name`` may be a failure it does not report."""
+        ...
+
     @property
     def routes(self) -> Mapping[str, FulltextRoute]:
         """The enabled full-text routes, in the order they are tried."""

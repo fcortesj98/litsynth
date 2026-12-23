@@ -117,6 +117,12 @@ async def test_one_failing_source_only_drops_itself(behaviour: Behaviour, note: 
     assert results.notes == (note,)
 
 
+async def test_empty_answers_of_sources_that_hide_errors_say_so() -> None:
+    pool = FakeSourcePool({"a": returning(), "b": returning()}, hides_errors=["b"])
+    results = await run_searches(pool, ["q"], since=None, max_results=10)
+    assert results.notes == ("a: no results", "b: no results (the server may hide errors)")
+
+
 # --- when nothing can be searched ------------------------------------------------------------
 
 
