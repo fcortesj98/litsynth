@@ -122,6 +122,10 @@ class PaperIds(_Model):
         return PaperIds.model_validate(data)
 
 
+#: `Paper.publication_type` of a web search result, as opposed to a record of a scholarly source.
+WEB_PAGE = "web_page"
+
+
 class Author(_Model):
     name: str = Field(min_length=1)
     orcid: str | None = None

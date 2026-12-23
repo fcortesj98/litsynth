@@ -15,7 +15,7 @@ Canonical forms:
 
 import re
 import unicodedata
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from litsynth.core.errors import InvalidIdentifierError
 
@@ -145,6 +145,93 @@ def normalize_orcid(raw: str) -> str:
     return _match_group(_ORCID_RE, "orcid", raw).upper()
 
 
+# --- Links ----------------------------------------------------------------------------------
+
+#: DOIs of preprint servers, which differ from the DOI of the published paper: SSRN,
+#: Preprints.org, ChemRxiv, Research Square. (arXiv DOIs are stored as ``arxiv``. bioRxiv shares
+#: its prefix with a journal publisher, so it is left out.)
+_PREPRINT_DOI_PREFIXES = ("10.2139/ssrn.", "10.20944/", "10.26434/", "10.21203/")
+
+#: A DOI inside a path. ``10.2024/`` is far more often a month and year than a DOI prefix.
+_DOI_IN_PATH_RE = re.compile(r"/(10\.(?!20[0-3]\d/)\d{4,9}/[^\s?#]+)")
+#: What publishers add after the DOI in their links.
+_DOI_TRAILER_RE = re.compile(
+    r"(?:/(?:full|fulltext|full-text|pdf|epdf|pdfplus|html|abstract|meta|summary|references))+$"
+    r"|\.(?:pdf|html?|full)$",
+    re.IGNORECASE,
+)
+_ARXIV_PATH_RE = re.compile(r"^/(?:abs|pdf|html)/(.+)$")
+_S2_PATH_RE = re.compile(r"^/paper/(?:[^/]+/)?([0-9a-f]{40})$", re.IGNORECASE)
+_PMID_PATH_RE = re.compile(r"^/(\d{1,9})$")
+_PMCID_PATH_RE = re.compile(r"^/(?:pmc/)?articles/(PMC\d{1,9})(?:/|$)", re.IGNORECASE)
+#: Hosts whose links hold a DOI followed by a number of their own, so its end is unknown.
+_NO_DOI_HOSTS = frozenset({"academic.oup.com"})
+
+
+def is_preprint_doi(doi: str) -> bool:
+    """True if a canonical ``doi`` belongs to a preprint server."""
+    return doi.startswith(_PREPRINT_DOI_PREFIXES)
+
+
+def _host_and_path(url: str) -> tuple[str, str, str] | None:
+    """Host without ``www.``, decoded path without its last slash, and query of a web link."""
+    try:
+        parts = urlsplit(url.strip())
+        host = (parts.hostname or "").removeprefix("www.")
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not host:
+        return None
+    return host, unquote(parts.path).rstrip("/"), parts.query
+
+
+def ids_from_url(url: str) -> dict[str, str]:
+    """The identifier that a link to a paper contains, as ``{id_type: value}``, or ``{}``."""
+    link = _host_and_path(url)
+    if link is None:
+        return {}
+    host, path, query = link
+    try:
+        if host in ("arxiv.org", "export.arxiv.org"):
+            match = _ARXIV_PATH_RE.match(path)
+            return {"arxiv": normalize_arxiv_id(match[1])} if match else {}
+        if host == "semanticscholar.org":
+            match = _S2_PATH_RE.match(path)
+            return {"s2": normalize_s2_id(match[1])} if match else {}
+        if host == "pubmed.ncbi.nlm.nih.gov":
+            match = _PMID_PATH_RE.match(path)
+            return {"pmid": normalize_pmid(match[1])} if match else {}
+        if host in ("pmc.ncbi.nlm.nih.gov", "ncbi.nlm.nih.gov"):
+            match = _PMCID_PATH_RE.match(path)
+            return {"pmcid": normalize_pmcid(match[1])} if match else {}
+        if host in _NO_DOI_HOSTS:
+            return {}
+        match = _DOI_IN_PATH_RE.search(path)
+        if match:
+            return {"doi": normalize_doi(_DOI_TRAILER_RE.sub("", match[1]))}
+        named = parse_qs(query)
+        for value in (*named.get("doi", ()), *named.get("id", ())):  # e.g. PLOS
+            if _DOI_RE.fullmatch(value):
+                return {"doi": normalize_doi(value)}
+    except InvalidIdentifierError:
+        pass
+    return {}
+
+
+def canonical_link(url: str) -> str | None:
+    """A matching key for a link, or ``None`` if it isn't a page of its own (e.g. a home page).
+
+    Ignores the scheme, ``www.``, a last slash, the fragment and ScienceDirect's ``/abs/``.
+    """
+    link = _host_and_path(url)
+    if link is None or not link[1]:
+        return None
+    host, path, query = link
+    if host == "sciencedirect.com":
+        path = path.replace("/article/abs/pii/", "/article/pii/")
+    return f"{host}{path}?{query}" if query else f"{host}{path}"
+
+
 # --- Titles ---------------------------------------------------------------------------------
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -159,3 +246,15 @@ def normalize_title(title: str) -> str:
     text = unicodedata.normalize("NFKD", _TAG_RE.sub(" ", title))
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
     return _NON_WORD_RE.sub(" ", text.casefold()).strip()
+
+
+_SITE = (
+    r"(?:Frontiers|ScienceDirect|Semantic Scholar|PubMed|PMC|SpringerLink|Springer Nature Link"
+    r"|Nature|Wiley Online Library|IEEE Xplore|ACS Publications|ResearchGate|arXiv|MDPI)"
+)
+_SITE_NAME_RE = re.compile(rf"^(?:{_SITE}\s+\|\s+|\(PDF\)\s+)|\s+[|\u2013-]\s+{_SITE}$")
+
+
+def strip_site_name(title: str) -> str:
+    """A web page's title without the name of a known publisher or paper site around it."""
+    return _SITE_NAME_RE.sub("", title).strip() or title

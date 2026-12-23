@@ -214,7 +214,8 @@ See [ADR 0011](adr/0011-fulltext-routes.md).
 - **Paper registry** (`litsynth.storage.registry.PaperRegistry`, SQLite): every paper seen across
   runs, with a durable `paper_id`, its canonical identifiers, merged metadata, and the run that
   first saw it. It matches incoming papers by identifier or by the title rule of
-  [ADR 0002](adr/0002-paper-identity-and-deduplication.md), and drives "new since last run".
+  [ADR 0002](adr/0002-paper-identity-and-deduplication.md) and
+  [ADR 0017](adr/0017-web-results-and-preprints.md), and drives "new since last run".
   See [ADR 0003](adr/0003-paper-registry-storage.md).
 - **Vector store**: behind an interface, so the backend can change without touching agents.
 

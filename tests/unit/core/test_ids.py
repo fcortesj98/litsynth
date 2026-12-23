@@ -4,6 +4,9 @@ from litsynth.core.errors import InvalidIdentifierError
 from litsynth.core.ids import (
     arxiv_id_from_doi,
     arxiv_version,
+    canonical_link,
+    ids_from_url,
+    is_preprint_doi,
     normalize_arxiv_id,
     normalize_doi,
     normalize_openalex_id,
@@ -12,6 +15,7 @@ from litsynth.core.ids import (
     normalize_pmid,
     normalize_s2_id,
     normalize_title,
+    strip_site_name,
 )
 
 S2_ID = "649def34f8be52c8b66281af98ae884c09aef38b"
@@ -184,3 +188,84 @@ def test_normalize_orcid_rejects_invalid() -> None:
 )
 def test_normalize_title(raw: str, expected: str) -> None:
     assert normalize_title(raw) == expected
+
+
+# --- Links ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://doi.org/10.1000/Xyz", {"doi": "10.1000/xyz"}),
+        ("https://www.example.org/doi/full/10.1000/xyz.1", {"doi": "10.1000/xyz.1"}),
+        ("https://example.org/articles/10.1000/xyz.1/full", {"doi": "10.1000/xyz.1"}),
+        ("https://example.org/content/pdf/10.1000/xyz.pdf", {"doi": "10.1000/xyz"}),
+        (
+            "https://example.org/article/10.1000/17-65/2083/3/03/pdf",
+            {"doi": "10.1000/17-65/2083/3/03"},
+        ),
+        ("https://example.org/doi/10.1000%2Fxyz?download=true", {"doi": "10.1000/xyz"}),
+        ("https://example.org/one/article?id=10.1000/xyz", {"doi": "10.1000/xyz"}),
+        ("https://arxiv.org/pdf/2401.01234v2", {"arxiv": "2401.01234"}),
+        ("https://arxiv.org/html/2401.01234v1", {"arxiv": "2401.01234"}),
+        (f"https://www.semanticscholar.org/paper/A-title%3A-Doe/{'a' * 40}", {"s2": "a" * 40}),
+        ("https://pubmed.ncbi.nlm.nih.gov/123/", {"pmid": "123"}),
+        ("https://pmc.ncbi.nlm.nih.gov/articles/PMC123/pdf/x.pdf", {"pmcid": "PMC123"}),
+        ("https://www.ncbi.nlm.nih.gov/pmc/articles/PMC123", {"pmcid": "PMC123"}),
+    ],
+)
+def test_ids_from_url(url: str, expected: dict[str, str]) -> None:
+    assert ids_from_url(url) == expected
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "",
+        "not a link",
+        "http://[bad",
+        "ftp://example.org/10.1000/xyz",
+        "https://example.org/news/10.2024/a-story",  # October 2024, not a DOI
+        "https://example.org/v10.1/xyz",
+        "https://example.org/article?id=42",
+        "https://academic.oup.com/j/article/doi/10.1000/abc/btx1/456",  # where the DOI ends?
+        "https://arxiv.org/list/cs.AI/recent",
+        "https://arxiv.org/abs/not-an-id",
+        "https://www.semanticscholar.org/author/1",
+        "https://pubmed.ncbi.nlm.nih.gov/?term=x",
+        "https://pmc.ncbi.nlm.nih.gov/search",
+    ],
+)
+def test_links_without_an_identifier(url: str) -> None:
+    assert ids_from_url(url) == {}
+
+
+def test_canonical_link() -> None:
+    same = ["https://www.example.org/a/", "http://example.org/a", "https://example.org/a#top"]
+    assert {canonical_link(url) for url in same} == {"example.org/a"}
+    assert canonical_link("https://example.org/watch?v=1") == "example.org/watch?v=1"
+    abstract = "https://www.sciencedirect.com/science/article/abs/pii/S1"
+    assert canonical_link(abstract) == canonical_link(abstract.replace("/abs", ""))
+    assert canonical_link("https://example.org/") is None
+    assert canonical_link("no link") is None
+
+
+def test_is_preprint_doi() -> None:
+    assert is_preprint_doi("10.2139/ssrn.123")
+    assert not is_preprint_doi("10.1000/ssrn.123")
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Frontiers | A paper", "A paper"),
+        ("A paper | Semantic Scholar", "A paper"),
+        ("A paper - ScienceDirect", "A paper"),
+        ("(PDF) A paper", "A paper"),
+        ("A paper - with a dash", "A paper - with a dash"),
+        ("Frontiers of science", "Frontiers of science"),
+        ("PMC", "PMC"),
+    ],
+)
+def test_strip_site_name(title: str, expected: str) -> None:
+    assert strip_site_name(title) == expected

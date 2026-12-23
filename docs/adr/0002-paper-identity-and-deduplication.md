@@ -1,6 +1,6 @@
 # 0002. Paper identity and deduplication
 
-- **Status:** accepted
+- **Status:** accepted; rules updated by [ADR 0017](0017-web-results-and-preprints.md)
 - **Date:** 2026-12-03
 
 ## Context

@@ -21,7 +21,7 @@ BRIEF = ResearchBrief(
     since=date(2023, 1, 1),
 )
 ANSWER = '{"queries": ["rag maintenance technical report", "llm maintenance case study"]}'
-PAGE = Paper(title="A white paper", url="https://example.org/a", sources=("tavily",))
+PAGE = Paper(title="A white paper | ResearchGate", url="https://example.org/a", sources=("tavily",))
 TYPED = Paper(
     ids=PaperIds(doi="10.5555/b.1"), title="A report", publication_type="report", sources=("t",)
 )
@@ -52,7 +52,10 @@ async def test_web_queries_on_web_sources() -> None:
     assert [q.text for q in pool.sources["google_web"].queries] == ["RAG maintenance"]
     assert pool.kinds == [WEB]
     assert pool.closed
-    assert {p.publication_type for p in output.papers} == {"web_page", "report"}
+    assert {(p.title, p.publication_type) for p in output.papers} == {
+        ("A white paper", "web_page"),  # without the site name
+        ("A report", "report"),
+    }
     assert all(not (p.url or "").startswith("https://sci-hub") for p in output.papers)
     assert output.notes == (
         "tavily: 3 results from blocked sites dropped",

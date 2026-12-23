@@ -103,6 +103,88 @@ def test_title_match_tolerates_missing_or_reordered_metadata(
     assert len(deduplicate([paper(**first), paper(**second)])) == 1
 
 
+SSRN = {"doi": "10.2139/ssrn.1", "openalex": "W1", "s2": "a" * 40}
+PUBLISHED = {"doi": "10.1000/a", "openalex": "W2", "s2": "b" * 40}
+
+
+@pytest.mark.parametrize("swap", [False, True])
+@pytest.mark.parametrize("preprint", [SSRN, {"arxiv": "2401.01234", "openalex": "W1"}])
+def test_a_preprint_with_its_own_ids_joins_the_published_paper(
+    preprint: dict[str, str], swap: bool
+) -> None:
+    papers = [paper(ids=preprint, year=2023), paper(ids=PUBLISHED, year=2024)]
+    [merged] = deduplicate(reversed(papers) if swap else papers)
+    assert merged.ids.doi == "10.1000/a"
+    assert (merged.ids.openalex, merged.year) == ("W2", 2024)
+
+
+def test_two_versions_of_a_preprint_are_merged() -> None:
+    versions = [paper(ids={"doi": f"10.20944/preprints1.v{n}"}) for n in (1, 2)]
+    assert len(deduplicate(versions)) == 1
+
+
+def test_different_preprints_with_the_same_title_stay_separate() -> None:
+    assert len(deduplicate([paper(ids={"arxiv": f"2401.0000{n}"}) for n in (1, 2)])) == 2
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "same"),
+    [
+        ("Zhi-Song Liu", "Liu Zhi-Song", True),
+        ("MS Duarte", "Duarte M Salomé", True),
+        ("Hao Sun", "Sun H", True),
+        ("Sun, Hao", "H. Sun", True),
+        ("Ana de la Cruz", "de la Cruz A.-B.", True),
+        ("?", "Hao Sun", True),  # unknown
+        ("Sun H", "H Smith", False),
+        ("Wei Li", "Wei Wu", False),
+    ],
+)
+def test_author_name_forms(first: str, second: str, same: bool) -> None:
+    assert is_title_match(paper(author=first), paper(author=second)) is same
+    assert is_title_match(paper(author=second), paper(author=first)) is same
+
+
+# --- Links and web pages --------------------------------------------------------------------
+
+LINK = "https://www.example.org/articles/1"
+WEB = {"publication_type": "web_page", "author": None, "sources": {"web"}}
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_a_web_result_joins_the_paper_with_the_same_link(swap: bool) -> None:
+    found = paper(ids={"doi": "10.1000/a"}, url=LINK, year=2020, abstract="Short.")
+    web = paper("Attention Is ...", url=LINK + "/", year=2026, abstract="Menu. Login. " * 9, **WEB)
+    [merged] = deduplicate([web, found] if swap else [found, web])
+    assert (merged.title, merged.year, merged.abstract) == (TITLE, 2020, "Short.")
+    assert merged.publication_type is None  # a paper, not a web page
+    assert merged.sources == {"web"}
+
+
+def test_a_web_result_fills_in_a_missing_abstract() -> None:
+    papers = [
+        paper(ids={"doi": "10.1000/a"}),
+        paper(ids={"doi": "10.1000/a"}, abstract="A.", **WEB),
+    ]
+    [merged] = deduplicate(papers)
+    assert merged.abstract == "A."
+
+
+def test_web_results_alone_stay_web_pages() -> None:
+    [merged] = deduplicate([paper("One", url=LINK, **WEB), paper("Two", url=LINK, **WEB)])
+    assert (merged.title, merged.publication_type) == ("One", "web_page")
+
+
+def test_the_same_link_does_not_join_papers_with_different_ids() -> None:
+    papers = [paper(f"Title {n}", ids={"doi": f"10.1000/{n}"}, url=LINK) for n in (1, 2)]
+    assert len(deduplicate(papers)) == 2
+
+
+def test_a_news_page_with_another_link_stays_separate() -> None:
+    found = paper(ids={"doi": "10.1000/a"}, url=LINK)
+    assert len(deduplicate([found, paper("On attention", url=LINK + "/news", **WEB)])) == 2
+
+
 def test_is_title_match() -> None:
     assert is_title_match(paper(year=2017), paper("attention is all you need!", year=2018))
     assert not is_title_match(paper(), paper("Another title"))

@@ -24,6 +24,7 @@ from pydantic import ValidationError
 
 from litsynth.core.errors import InvalidIdentifierError
 from litsynth.core.ids import (
+    ids_from_url,
     normalize_arxiv_id,
     normalize_doi,
     normalize_openalex_id,
@@ -198,6 +199,8 @@ def parse_record(
     citations = get("citation_count")
     publication_type = get("publication_type")
     url = get("url")
+    if isinstance(url, str) and not any(ids.values()):
+        ids.update(ids_from_url(url))
     return Paper(
         ids=PaperIds.model_validate(ids),
         title=title,
