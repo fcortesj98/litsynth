@@ -132,3 +132,43 @@ def test_search_section_without_candidates_or_date() -> None:
     text = render_markdown(state(search_queries=("q",)))
     assert text.endswith("## Search\n\nQueries:\n\n- q\n\nNo date limit.\n")
     assert "## Search" not in render_markdown(state())
+
+
+def test_kept_papers_are_one_list_on_a_first_run() -> None:
+    best = decision(B.key, "accepted", "Has [it].").model_copy(update={"relevance": 5})
+    text = render_markdown(state(decisions={A.key: decision(A.key, "no_pdf"), B.key: best}))
+    assert (
+        "## Papers kept (2)\n"
+        "\n"
+        "- **5/5** (2024). Paper B. <https://arxiv.org/abs/2401.00001> \u2014 Has \\[it\\].\n"
+        "- **2/5** Ann One (2023). Paper \\*A\\*. *Venue*. <https://doi.org/10.5555/a>"
+        " \u2014 Reason.\n"
+    ) in text
+    assert "earlier runs" not in text
+
+
+def test_new_papers_come_before_those_of_earlier_runs() -> None:
+    decisions = {
+        A.key: decision(A.key, "accepted"),
+        B.key: decision(B.key, "no_pdf"),
+        C.key: decision(C.key, "ambiguous"),
+    }
+    text = render_markdown(state(decisions=decisions, earlier=frozenset({A.key, C.key})))
+    order = [
+        "## New in this run (1)",
+        "Paper B",
+        "## From earlier runs (1)",
+        "Ann One",
+        "## Papers for human review\n\n### From earlier runs",
+        "Paper C",
+    ]
+    positions = [text.index(part) for part in order]
+    assert positions == sorted(positions)
+    assert "### New in this run" not in text
+
+
+def test_a_run_without_new_papers_says_so() -> None:
+    known = state(decisions={A.key: decision(A.key, "accepted")}, earlier=frozenset({A.key}))
+    assert "No new paper was kept in this run.\n\n## From earlier runs (1)" in render_markdown(
+        known
+    )

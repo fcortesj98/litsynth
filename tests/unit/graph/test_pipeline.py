@@ -32,6 +32,7 @@ from litsynth.core.errors import (
     BudgetExceededError,
     LLMAuthenticationError,
     PipelineConfigError,
+    RegistryError,
     ScreeningCoverageError,
     ScreeningError,
 )
@@ -53,6 +54,13 @@ BRIEF = ResearchBrief(
 )
 SETTINGS = Settings(_env_file=None)
 STUB_STAGES = {s.name: f"stub_{s.name}" for s in STAGES if not s.optional}
+
+
+@pytest.fixture(autouse=True)
+def own_data_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Runs save papers under ``data/``: keep that out of the developer's real registry."""
+    monkeypatch.delenv("LITSYNTH_DATA_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
 
 
 def registry_with(*extra: type[Any]) -> AgentRegistry:
@@ -558,3 +566,175 @@ async def test_llm_screen_statuses_come_from_the_rules(
         "condition not met: domain_match",
     }
     assert result.usage.agents["llm_screen"].calls == 2
+
+
+# --- memory of earlier runs -----------------------------------------------------------------
+
+
+class ListSearch(BaseAgent[SearchInput, SearchOutput]):
+    name = "list_search"
+    description = "Returns the papers a test sets."
+    papers: ClassVar[tuple[Paper, ...]] = ()
+
+    async def run(self, data: SearchInput) -> SearchOutput:
+        return SearchOutput(papers=self.papers)
+
+
+class KeyScreen(StubScreen):
+    """Records the papers it judges, as (stage, last part of the DOI)."""
+
+    name = "key_screen"
+    judged: ClassVar[list[tuple[str, str]]] = []
+
+    async def run(self, data: ScreenInput) -> ScreenOutput:
+        type(self).judged += [(data.stage, i.paper.key.rsplit(".", 1)[1]) for i in data.items]
+        return await super().run(data)
+
+
+async def remembered_run(
+    tmp_path: Path, papers: tuple[Paper, ...], **options: Any
+) -> tuple[RunState, list[tuple[str, str]]]:
+    """One run that finds ``papers``: its state, and what was judged."""
+    ListSearch.papers = papers
+    KeyScreen.judged = []
+    result = await run_pipeline(
+        options.pop("brief", BRIEF),
+        settings=SETTINGS,
+        config_dir=config_dir(tmp_path / "config", search="list_search", screen="key_screen"),
+        registry=registry_with(ListSearch, KeyScreen),
+        **options,
+    )
+    assert result.memory_error is None
+    return result.state, KeyScreen.judged
+
+
+def numbers(keys: Any) -> set[str]:
+    return {key.rsplit(".", 1)[1] for key in keys}
+
+
+async def test_a_second_run_judges_only_new_papers(tmp_path: Path) -> None:
+    papers = make_papers(4)
+    first, judged = await remembered_run(tmp_path, papers[:3])
+    assert judged == [("abstract", n) for n in "012"] + [("full", n) for n in "012"]
+    assert first.earlier == frozenset()
+
+    second, judged = await remembered_run(tmp_path, papers[1:])
+    assert judged == [("abstract", "3"), ("full", "3")]
+    assert numbers(second.earlier) == {"0", "1", "2"}
+    # Paper 0 was not found this time, but it is still kept.
+    assert numbers(p.key for p in second.papers_with("accepted")) == {"0", "1", "2", "3"}
+
+
+async def test_a_rejected_paper_is_remembered_but_not_brought_back(tmp_path: Path) -> None:
+    old = make_papers(1)[0].model_copy(update={"year": 1990})
+    await remembered_run(tmp_path, (old,))
+    again, judged = await remembered_run(tmp_path, (old,))
+    assert ([d.status for d in again.decisions.values()], judged) == (["rejected"], [])
+    without, _ = await remembered_run(tmp_path, ())
+    assert without.papers == ()
+
+
+async def test_full_text_goes_to_papers_not_tried_yet(tmp_path: Path) -> None:
+    papers = make_papers(4)
+    closed = papers[0].model_copy(update={"is_open_access": False})  # no full text exists
+    found = (closed, *papers[1:3])
+    first, judged = await remembered_run(tmp_path, found, max_full_text=1)
+    assert judged[3:] == []
+    assert numbers(first.full_text_tried) == {"0"}
+
+    # A new paper comes first at the same score, then the ones still waiting.
+    _, judged = await remembered_run(tmp_path, (*found, papers[3]), max_full_text=1)
+    assert judged == [("abstract", "3"), ("full", "3")]
+    third, judged = await remembered_run(tmp_path, found, max_full_text=5)
+    assert judged == [("full", "1"), ("full", "2")]
+    assert numbers(p.key for p in third.papers_with("no_pdf")) == {"0"}
+
+
+async def test_a_paper_is_judged_again_once_it_has_an_abstract(tmp_path: Path) -> None:
+    paper = make_papers(1)[0]
+    bare = paper.model_copy(update={"abstract": None})
+    first, _ = await remembered_run(tmp_path, (bare,))
+    assert [d.status for d in first.decisions.values()] == ["ambiguous"]
+    _, judged = await remembered_run(tmp_path, (bare,))
+    assert judged == []
+    second, judged = await remembered_run(tmp_path, (paper,))
+    assert judged == [("abstract", "0"), ("full", "0")]
+    assert [d.status for d in second.decisions.values()] == ["accepted"]
+
+
+async def test_fresh_judges_everything_again(tmp_path: Path) -> None:
+    papers = make_papers(2)
+    await remembered_run(tmp_path, papers)
+    state, judged = await remembered_run(tmp_path, papers[1:], fresh=True)
+    assert sorted(judged) == [("abstract", "0"), ("abstract", "1"), ("full", "0"), ("full", "1")]
+    assert numbers(state.earlier) == {"0", "1"}
+
+
+async def test_another_brief_shares_nothing(tmp_path: Path) -> None:
+    await remembered_run(tmp_path, make_papers(1))
+    other = BRIEF.model_copy(update={"domain": "aviation"})
+    state, judged = await remembered_run(tmp_path, make_papers(1), brief=other)
+    assert (len(judged), state.earlier) == (2, frozenset())
+
+
+async def test_a_run_continues_after_a_budget_stop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    llm = fake_chat_model(["ok"] * 50, usage=token_usage(1_000, 1_000))
+    monkeypatch.setattr(
+        "litsynth.graph.runner.build_chat_model",
+        lambda spec, settings: ResolvedModel(llm, spec, "fake-model", PRICED),
+    )
+    config = config_dir(
+        tmp_path / "config",
+        {"abstract_batch_size": 1, "full_batch_size": 1, "concurrent_batches": 1},
+        search="many_search",
+        screen="fake_llm_screen",
+    )
+
+    async def run_with_cap(cap: str) -> Any:
+        return await run_pipeline(
+            BRIEF,
+            settings=Settings(_env_file=None, run_cost_cap_usd=Decimal(cap)),
+            config_dir=config,
+            registry=registry_with(ManySearch, FakeLlmScreen),
+        )
+
+    stopped = await run_with_cap("0.005")  # $0.002 per paper: three abstracts
+    assert stopped.stopped is not None
+    assert [d.status for d in stopped.state.decisions.values()] == ["shortlisted"] * 3
+    finished = await run_with_cap("1")
+    assert finished.usage.agents["fake_llm_screen"].calls == 4 + 7  # abstracts left, full texts
+    assert len(finished.state.papers_with("accepted")) == 7
+    assert finished.state.earlier == frozenset()  # the stopped run never reported them
+
+
+async def test_stub_runs_are_not_saved(tmp_path: Path) -> None:
+    await run_pipeline(BRIEF, settings=SETTINGS, config_dir=config_dir(tmp_path / "config"))
+    assert not SETTINGS.registry_path.exists()
+
+
+async def test_an_unreadable_registry_stops_the_run_first(tmp_path: Path) -> None:
+    SETTINGS.registry_path.parent.mkdir()
+    SETTINGS.registry_path.write_bytes(b"not a database " * 100)
+    with pytest.raises(RegistryError, match="cannot open"):
+        await remembered_run(tmp_path, make_papers(1))
+    assert KeyScreen.judged == []
+
+
+async def test_a_failed_save_keeps_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*args: Any) -> None:
+        raise RegistryError("disk full")
+
+    monkeypatch.setattr("litsynth.graph.runner.BriefMemory.save", fail)
+    config = config_dir(tmp_path / "config", search="many_search", screen="recording_screen")
+    result = await run_pipeline(
+        BRIEF,
+        settings=SETTINGS,
+        config_dir=config,
+        registry=registry_with(ManySearch, RecordingScreen),
+    )
+    assert result.memory_error == "disk full"
+    assert result.state.report is not None

@@ -35,6 +35,7 @@ from litsynth.core.models import Document, Paper, ResearchBrief
 from litsynth.graph.state import RunState, StopReason
 from litsynth.screening.models import ScreeningDecision, ScreeningStage
 from litsynth.screening.rules import check_coverage, finalize, judge, prefilter
+from litsynth.storage.memory import BriefMemory
 
 Update = dict[str, Any]
 
@@ -66,14 +67,21 @@ def _stoppable(name: str, node: Callable[[RunState, Update], Awaitable[Update]])
 class PipelineNodes:
     """The node functions of one run, bound to its agents and screening settings."""
 
-    def __init__(self, agents: dict[StageName, Agent], screening: ScreeningSettings) -> None:
+    def __init__(
+        self,
+        agents: dict[StageName, Agent],
+        screening: ScreeningSettings,
+        memory: BriefMemory | None = None,
+    ) -> None:
         self.agents = agents
         self.screening = screening
+        self.memory = memory
 
     def all(self) -> dict[str, Node]:
         return {
             "search": _stoppable("search", self._search),
             "dedupe": _stoppable("dedupe", self._dedupe),
+            "recall": _stoppable("recall", self._recall),
             "prefilter": _stoppable("prefilter", self._prefilter),
             "enrich": _stoppable("enrich", self._enrich),
             "screen_abstract": _stoppable("screen_abstract", self._screen_abstract),
@@ -97,9 +105,23 @@ class PipelineNodes:
     async def _dedupe(self, state: RunState, update: Update) -> Update:
         return {"papers": tuple(deduplicate(state.candidates))}
 
+    async def _recall(self, state: RunState, update: Update) -> Update:
+        """Fill in the decisions of earlier runs, and add the papers those runs kept."""
+        if self.memory is None:
+            return update
+        known = await asyncio.to_thread(self.memory.recall, state.papers)
+        return {
+            "papers": known.papers,
+            "decisions": known.decisions,
+            "earlier": known.earlier,
+            "full_text_tried": known.full_text_tried,
+        }
+
     async def _prefilter(self, state: RunState, update: Update) -> Update:
         decisions = dict(state.decisions)
         for paper in state.papers:
+            if paper.key in decisions:
+                continue
             decision = prefilter(paper, state.brief, title_rule=self.screening.title_rule)
             if decision is not None:
                 decisions[paper.key] = decision
@@ -196,24 +218,35 @@ class PipelineNodes:
         return update
 
     async def _retrieve(self, state: RunState, update: Update) -> Update:
+        """Full text for the best papers not tried yet, new ones first at the same score.
+
+        At this point a ``no_pdf`` paper comes from an earlier run.
+        """
+        waiting = [
+            p
+            for p in state.papers_with("shortlisted", "no_pdf")
+            if p.key not in state.full_text_tried
+        ]
         shortlist = sorted(
-            state.papers_with("shortlisted"),
-            key=lambda p: -state.decisions[p.key].relevance,
+            waiting, key=lambda p: (-state.decisions[p.key].relevance, p.key in state.earlier)
         )[: self.screening.max_full_text]
         if not shortlist:
             return {"documents": ()}
         output = await self.agents["retrieve"](RetrieveInput(papers=tuple(shortlist)))
         assert isinstance(output, RetrieveOutput)  # noqa: S101
+        documents = tuple(d for d in output.documents if d.text is not None)
+        without_text = {p.key for p in shortlist} - {d.paper_key for d in documents}
         return {
-            "documents": tuple(d for d in output.documents if d.text is not None),
+            "documents": documents,
             "retrieve_notes": output.notes,
+            "full_text_tried": state.full_text_tried | without_text,
         }
 
     async def _screen_full(self, state: RunState, update: Update) -> Update:
         texts = {d.paper_key: d.text for d in state.documents}
         items = [
             ScreenItem(paper=p, text=texts[p.key])
-            for p in state.papers_with("shortlisted")
+            for p in state.papers_with("shortlisted", "no_pdf")
             if p.key in texts
         ]
         decisions = await self._screen(state, update, items, "full", self.screening.full_batch_size)

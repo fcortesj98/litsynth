@@ -1,5 +1,6 @@
-"""Render a run as a Markdown report: claims with numbered citations, the papers left for
-human review, and a reference list. Minimal on purpose; Phase 12 adds the full exporters.
+"""Render a run as a Markdown report: the papers kept (new ones first, then those of earlier
+runs), claims with numbered citations, the papers left for human review, and a reference list.
+Minimal on purpose; Phase 12 adds the full exporters.
 """
 
 from collections import Counter
@@ -56,6 +57,8 @@ def render_markdown(state: RunState) -> str:
             "",
         ]
 
+    lines += _kept_section(state)
+
     numbers: dict[str, int] = {}
     if report is None or not report.sections:
         lines += ["No findings: no paper was included.", ""] if report else []
@@ -69,18 +72,15 @@ def render_markdown(state: RunState) -> str:
                 lines.append(f"- {_escape(claim.text)} {cites} _({label})_")
             lines.append("")
 
-    review = [
-        (papers[key], decision)
-        for key, decision in state.decisions.items()
-        if decision.status == "ambiguous" and key in papers
-    ]
+    review = state.papers_with("ambiguous")
     if review:
         lines += ["## Papers for human review", ""]
-        lines += [
-            f"- {format_reference(paper)} — {_escape(decision.reason)}"
-            for paper, decision in review
-        ]
-        lines.append("")
+        for heading, group in _new_and_earlier(state, review):
+            lines += [f"### {heading}", ""] if state.earlier else []
+            lines += [
+                f"- {format_reference(p)} — {_escape(state.decisions[p.key].reason)}" for p in group
+            ]
+            lines.append("")
 
     if numbers:
         lines += ["## References", ""]
@@ -91,6 +91,35 @@ def render_markdown(state: RunState) -> str:
 
     lines += _search_section(state)
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _new_and_earlier(state: RunState, papers: list[Paper]) -> list[tuple[str, list[Paper]]]:
+    """``papers`` as the groups that aren't empty: new in this run, then from earlier runs."""
+    groups = [
+        ("New in this run", [p for p in papers if p.key not in state.earlier]),
+        ("From earlier runs", [p for p in papers if p.key in state.earlier]),
+    ]
+    return [(heading, group) for heading, group in groups if group]
+
+
+def _kept_section(state: RunState) -> list[str]:
+    """The papers kept, highest score first; one list on the first run for a brief."""
+    kept = sorted(
+        state.papers_with("accepted", "no_pdf"), key=lambda p: -state.decisions[p.key].relevance
+    )
+    lines: list[str] = []
+    for heading, group in _new_and_earlier(state, kept):
+        lines += [f"## {heading if state.earlier else 'Papers kept'} ({len(group)})", ""]
+        for paper in group:
+            decision = state.decisions[paper.key]
+            lines.append(
+                f"- **{decision.relevance}/5** {format_reference(paper)} — "
+                f"{_escape(decision.reason)}"
+            )
+        lines.append("")
+    if state.earlier and kept and all(p.key in state.earlier for p in kept):
+        lines = ["No new paper was kept in this run.", "", *lines]
+    return lines
 
 
 def _search_section(state: RunState) -> list[str]:

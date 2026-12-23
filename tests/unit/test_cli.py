@@ -22,7 +22,7 @@ from litsynth.core.errors import (
     SearchError,
     SourceConfigError,
 )
-from litsynth.core.models import Document, ResearchBrief
+from litsynth.core.models import Document, Paper, ResearchBrief
 from litsynth.graph.runner import RunResult
 from litsynth.graph.state import RunState, StopReason
 from litsynth.llm.usage import AgentUsage, UsageReport
@@ -106,6 +106,7 @@ def test_options_reach_the_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
         "7",
         "--max-full-text",
         "0",
+        "--fresh",
     )
     assert result.exit_code == 0, result.output
     brief, kwargs = calls[0]
@@ -113,10 +114,24 @@ def test_options_reach_the_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     assert brief.inclusion == ("peer reviewed", "english")
     assert brief.exclusion == ("medical",)
     assert brief.since is None
-    assert (kwargs["max_results"], kwargs["max_full_text"]) == (7, 0)
+    assert (kwargs["max_results"], kwargs["max_full_text"], kwargs["fresh"]) == (7, 0, True)
 
     assert invoke("run", "q").exit_code == 0
+    assert calls[1][1]["fresh"] is False
     assert calls[1][1]["max_results"] == SearchInput(brief=brief).max_results == 100
+
+
+def test_memory_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    papers = tuple(Paper(title=title) for title in ("One", "Two", "Three"))
+    state = RunState(
+        brief=ResearchBrief(question="q"), papers=papers, earlier=frozenset({papers[0].key})
+    )
+    usage = UsageReport(cap_usd=Decimal(1), agents={})
+    capture_run(monkeypatch, lambda: RunResult(state, usage, memory_error="disk [full]"))
+    result = invoke("run", "q")
+    assert result.exit_code == 0, result.output
+    assert "Memory: 1 papers from earlier runs, 2 new" in result.stderr
+    assert "Not saved for later runs: disk [full]" in result.stderr
 
 
 BRIEF_YAML = """\

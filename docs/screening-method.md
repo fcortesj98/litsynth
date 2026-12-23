@@ -28,6 +28,9 @@ A score of 3–5 is `shortlisted` after the abstract pass, and becomes:
 - `no_pdf` when no text is available, or when the `max_full_text` limit was reached. Such
   papers are still extracted, from the abstract, and their evidence is marked `abstract_only`.
 
+A later run on the same brief keeps these decisions and tries the full text of `no_pdf` papers that
+were over the limit ([ADR 0018](adr/0018-memory-of-earlier-runs.md)).
+
 The tier records how much weight a paper carries in synthesis: score 3 → `marginal`,
 scores 4–5 → `full`.
 

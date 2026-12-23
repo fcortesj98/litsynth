@@ -15,10 +15,12 @@ from litsynth.agents.pipeline import ScreeningSettings
 from litsynth.agents.stages import StageName
 from litsynth.graph.nodes import PipelineNodes
 from litsynth.graph.state import RunState
+from litsynth.storage.memory import BriefMemory
 
 NODE_ORDER = (
     "search",
     "dedupe",
+    "recall",
     "prefilter",
     "enrich",
     "screen_abstract",
@@ -38,11 +40,13 @@ def _next_or_end(next_node: str) -> Any:
 
 
 def build_graph(
-    agents: dict[StageName, Agent], screening: ScreeningSettings
+    agents: dict[StageName, Agent],
+    screening: ScreeningSettings,
+    memory: BriefMemory | None = None,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:
-    """Compile the pipeline graph for one run's agents."""
+    """Compile the pipeline graph for one run's agents. Without ``memory``, every paper is new."""
     graph = StateGraph(RunState)
-    for name, node in PipelineNodes(agents, screening).all().items():
+    for name, node in PipelineNodes(agents, screening, memory).all().items():
         graph.add_node(name, node)
     graph.add_edge(START, NODE_ORDER[0])
     for current, following in pairwise(NODE_ORDER):

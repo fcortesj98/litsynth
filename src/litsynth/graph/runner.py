@@ -5,6 +5,7 @@ usage handler only for agents that need an LLM), runs the graph and returns the 
 with the run's usage report.
 """
 
+import asyncio
 from collections.abc import Collection
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from litsynth.agents.pipeline import PipelineConfig, check_pipeline
 from litsynth.agents.registry import AgentRegistry
 from litsynth.agents.search_group import SearchGroup
 from litsynth.agents.stages import DEFAULT_MAX_RESULTS, StageName
+from litsynth.core.errors import RegistryError
 from litsynth.core.models import ResearchBrief
 from litsynth.core.settings import Settings
 from litsynth.graph.builder import build_graph
@@ -25,12 +27,16 @@ from litsynth.llm.usage import UsageReport, UsageTracker
 from litsynth.sources.base import PoolKind, SourcePool, SourcePoolFactory
 from litsynth.sources.config import SourcesConfig
 from litsynth.sources.mcp import McpSourcePool
+from litsynth.storage.memory import BriefMemory
+from litsynth.storage.registry import PaperRegistry
 
 
 @dataclass(frozen=True, slots=True)
 class RunResult:
     state: RunState
     usage: UsageReport
+    #: Why the run could not be saved for later runs, if it could not.
+    memory_error: str | None = None
 
     @property
     def stopped(self) -> StopReason | None:
@@ -89,12 +95,17 @@ async def run_pipeline(
     config_dir: Path = Path("config"),
     max_results: int = DEFAULT_MAX_RESULTS,
     max_full_text: int | None = None,
+    fresh: bool = False,
     registry: AgentRegistry | None = None,
 ) -> RunResult:
     """Run every stage for ``brief``; a budget stop returns the partial results.
 
     ``registry`` defaults to the installed agents filtered by ``config_dir/agents.yaml``.
     ``max_full_text`` overrides the value in ``config_dir/pipeline.yaml``.
+
+    Papers judged by earlier runs for the same brief keep their decision, unless ``fresh``. The
+    run is saved for later ones, also after a budget stop. Runs that search or screen with a
+    stub agent neither read nor save anything, so made-up results never reach a real run.
     """
     pipeline = PipelineConfig.load(config_dir / "pipeline.yaml")
     if max_full_text is not None:
@@ -114,6 +125,25 @@ async def run_pipeline(
         config_dir / "models.yaml",
         mcp_sources(config_dir / "sources.yaml", settings.data_dir / "fulltext"),
     )
-    graph = build_graph(agents, pipeline.screening)
-    final = await graph.ainvoke(RunState(brief=brief, max_results=max_results))
-    return RunResult(state=RunState.model_validate(final), usage=tracker.summary())
+    start = RunState(brief=brief, max_results=max_results)
+    if _uses_stubs(pipeline):
+        final = await build_graph(agents, pipeline.screening).ainvoke(start)
+        return RunResult(state=RunState.model_validate(final), usage=tracker.summary())
+
+    memory_error: str | None = None
+    with PaperRegistry(settings.registry_path) as papers:
+        memory = BriefMemory(papers, brief, fresh=fresh)
+        final = await build_graph(agents, pipeline.screening, memory).ainvoke(start)
+        state = RunState.model_validate(final)
+        try:
+            await asyncio.to_thread(
+                memory.save, state.papers, state.decisions, state.full_text_tried
+            )
+        except RegistryError as error:  # the report must not be lost
+            memory_error = str(error)
+    return RunResult(state=state, usage=tracker.summary(), memory_error=memory_error)
+
+
+def _uses_stubs(pipeline: PipelineConfig) -> bool:
+    names = (*pipeline.agent_names("search"), *pipeline.agent_names("screen"))
+    return any(name.startswith("stub_") for name in names)

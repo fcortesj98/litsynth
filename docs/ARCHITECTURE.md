@@ -31,7 +31,8 @@ re-run on a schedule and report only what is new.
 flowchart LR
     Q[Research brief] --> S[Search]
     S --> D[Deduplicate]
-    D --> P[Pre-filter<br/>metadata]
+    D --> RC[Recall<br/>earlier runs]
+    RC --> P[Pre-filter<br/>metadata]
     P --> EN[Look up missing<br/>abstracts]
     EN --> SA[Screen<br/>abstracts]
     SA --> A{Human approval<br/>optional}
@@ -42,7 +43,7 @@ flowchart LR
     SY --> V[Verify citations]
     V --> OUT[Report + BibTeX]
     M[Monitor: scheduled re-run] -.-> S
-    REG[(Paper registry)] <-.-> D
+    REG[(Paper registry)] <-.-> RC
     REG <-.-> M
 ```
 
@@ -102,10 +103,11 @@ graph over a typed `RunState`:
 |---|---|---|
 | `search` | agent | `candidates` |
 | `dedupe` | plain Python | `papers` |
+| `recall` | plain Python | `papers` and `decisions` of earlier runs on the same brief, `earlier`, `full_text_tried` |
 | `prefilter` | plain Python | `decisions` (rejections by rules) |
 | `enrich` | agent, optional | `papers` (missing abstracts filled in), `enrich_notes` |
 | `screen_abstract` | agent, in batches | `decisions` (`rejected`, `ambiguous`, `shortlisted`) |
-| `retrieve` | agent | `documents` for the shortlist, highest score first, up to `max_full_text` |
+| `retrieve` | agent | `documents` for shortlisted papers not tried before, highest score first, up to `max_full_text` |
 | `screen_full` | agent, in batches | `decisions` (`accepted`, `no_pdf`, or downgraded) |
 | `extract` | agent | `evidence` (`no_pdf` papers are extracted from their abstract) |
 | `synthesize` | agent | `report` |
@@ -217,6 +219,9 @@ See [ADR 0011](adr/0011-fulltext-routes.md).
   [ADR 0002](adr/0002-paper-identity-and-deduplication.md) and
   [ADR 0017](adr/0017-web-results-and-preprints.md), and drives "new since last run".
   See [ADR 0003](adr/0003-paper-registry-storage.md).
+- **Memory of earlier runs** (`litsynth.storage.memory.BriefMemory`): the registry also keeps the
+  screening decision of each paper per brief, so a later run on the same brief judges only new
+  papers and still lists the earlier ones ([ADR 0018](adr/0018-memory-of-earlier-runs.md)).
 - **Vector store**: behind an interface, so the backend can change without touching agents.
 
 ## 10. Configuration and secrets — *current*
