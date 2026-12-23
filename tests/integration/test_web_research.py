@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from litsynth.agents.query_plan import MAX_QUERIES, plan_queries
+from litsynth.agents.query_plan import MAX_GENERATED, plan_queries
 from litsynth.agents.web_research import SYSTEM_PROMPT
 from litsynth.core.models import ResearchBrief
 from litsynth.core.settings import Settings
@@ -45,7 +45,7 @@ async def test_model_writes_web_queries(require_settings: Callable[..., Settings
     queries, notes = await plan_queries(llm, SYSTEM_PROMPT, BRIEF, agent="web_research")
     print(f"queries: {queries}")
     assert notes == ()
-    assert 3 <= len(queries) <= MAX_QUERIES
+    assert 3 <= len(queries) <= 1 + MAX_GENERATED
     assert not any(word in q for q in queries for word in ('"', "site:", " AND "))
 
 

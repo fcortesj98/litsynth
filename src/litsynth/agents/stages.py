@@ -16,13 +16,17 @@ from litsynth.screening.models import ScreeningJudgement, ScreeningStage
 StageName = Literal["search", "enrich", "screen", "retrieve", "extract", "synthesize", "verify"]
 
 
+#: Most results per source and run, split across the queries a source runs.
+DEFAULT_MAX_RESULTS = 100
+
+
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class SearchInput(_Model):
     brief: ResearchBrief
-    max_results: int = Field(default=50, ge=1)
+    max_results: int = Field(default=DEFAULT_MAX_RESULTS, ge=1)
 
 
 class SearchOutput(_Model):

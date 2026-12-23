@@ -14,7 +14,7 @@ from litsynth.agents.base import Agent, AgentDeps
 from litsynth.agents.pipeline import PipelineConfig, check_pipeline
 from litsynth.agents.registry import AgentRegistry
 from litsynth.agents.search_group import SearchGroup
-from litsynth.agents.stages import StageName
+from litsynth.agents.stages import DEFAULT_MAX_RESULTS, StageName
 from litsynth.core.models import ResearchBrief
 from litsynth.core.settings import Settings
 from litsynth.graph.builder import build_graph
@@ -87,7 +87,7 @@ async def run_pipeline(
     *,
     settings: Settings,
     config_dir: Path = Path("config"),
-    max_results: int = 50,
+    max_results: int = DEFAULT_MAX_RESULTS,
     max_full_text: int | None = None,
     registry: AgentRegistry | None = None,
 ) -> RunResult:

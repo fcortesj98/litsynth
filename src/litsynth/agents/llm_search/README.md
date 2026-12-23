@@ -19,9 +19,11 @@ in `config/pipeline.yaml` ([ADR 0013](../../../../docs/adr/0013-search-agents.md
   database reads queries differently.
 - `agents/query_plan.py` checks the answer in plain Python:
   - the base query (`build_query`, as in `basic_search`) always comes first;
+  - a review query (`review_query`: the subject plus "review", without the domain) comes second,
+    whatever the model writes;
   - whitespace is normalized, and empty, duplicate and over-long (150 characters) queries dropped;
-  - at most 5 queries in all.
-- An answer that can't be read as a query list falls back to the base query, with a note.
+  - at most 4 of the model's queries are used, so 6 in all.
+- An answer that can't be read as a query list falls back to the base and review queries, with a note.
 
 ## Searching
 
@@ -36,7 +38,7 @@ in `config/pipeline.yaml` ([ADR 0013](../../../../docs/adr/0013-search-agents.md
 
 - One model call per run: a few hundred input tokens and well under a hundred output tokens.
   It counts towards the run's cost cap like any other call.
-- Each source gets up to 5 searches instead of 1. All sources are free except Google Scholar,
+- Each source gets up to 6 searches instead of 1. All sources are free except Google Scholar,
   which stays at one SerpApi search per run.
 
 ## Tests

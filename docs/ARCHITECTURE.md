@@ -173,8 +173,8 @@ See [ADR 0009](adr/0009-source-layer.md) and [ADR 0010](adr/0010-mcp-first-sourc
   split across them. The queries run are kept in `RunState.search_queries`, printed by the CLI
   and listed in the report's "Search" section.
 - The `llm_search` agent (the default) makes one LLM call that writes up to 4 more keyword
-  queries from the brief, answered as JSON and checked in plain Python; the base query always
-  comes first ([ADR 0013](adr/0013-search-agents.md)).
+  queries from the brief, answered as JSON and checked in plain Python; the base query and
+  a query for reviews always run ([ADR 0013](adr/0013-search-agents.md)).
 - The `web_research` agent does the same for grey literature on the `web:` sources (Tavily
   through the `litsynth-web` server, Google web through SerpApi), opened as a separate pool
   kind (`WEB`) so scholarly and web sources never mix. Results are `web_page`s. Any result on
