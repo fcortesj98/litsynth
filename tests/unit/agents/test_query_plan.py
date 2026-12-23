@@ -5,9 +5,11 @@ from datetime import date
 import pytest
 
 from litsynth.agents.query_plan import (
+    MAX_EARLIER,
     MAX_GENERATED,
     brief_text,
     checked_queries,
+    earlier_text,
     parse_query_plan,
     plan_queries,
 )
@@ -107,3 +109,29 @@ async def test_unreadable_answer_falls_back_to_the_base_query() -> None:
     assert notes == (
         "llm_search: the model's queries could not be read, so only the built-in ones were used",
     )
+
+
+# --- later runs -----------------------------------------------------------------------------
+
+EARLIER = ("RAG maintenance", "RAG review", "llm fault diagnosis")
+
+
+def test_new_queries_come_first_on_later_runs() -> None:
+    generated = ["LLM  fault diagnosis", "rag review", "g1", "G1", "g2", "g3", "g4", "g5"]
+    expected = ("g1", "g2", "g3", "g4", "RAG maintenance", "RAG review")
+    assert checked_queries(BRIEF, generated, built_in=["RAG review"], earlier=EARLIER) == expected
+
+
+def test_only_the_latest_queries_are_shown() -> None:
+    assert earlier_text(()) == ""
+    assert earlier_text(("a", "b")) == "\n\nQueries already run:\n- a\n- b"
+    shown = earlier_text([f"q{i}" for i in range(MAX_EARLIER + 5)])
+    assert "- q4\n" not in shown
+    assert shown.count("- q") == MAX_EARLIER
+
+
+async def test_nothing_new_from_the_model_is_noted() -> None:
+    llm = fake_chat_model(['{"queries": ["LLM fault diagnosis"]}'])
+    queries, notes = await plan_queries(llm, "system", BRIEF, agent="llm_search", earlier=EARLIER)
+    assert queries == ("RAG maintenance",)
+    assert notes == ("llm_search: the model had no new query, so only the built-in ones were used",)

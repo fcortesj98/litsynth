@@ -27,6 +27,10 @@ class _Model(BaseModel):
 class SearchInput(_Model):
     brief: ResearchBrief
     max_results: int = Field(default=DEFAULT_MAX_RESULTS, ge=1)
+    earlier_queries: dict[str, tuple[str, ...]] = Field(
+        default_factory=dict,
+        description="Queries earlier runs for the same brief ran, by agent name, oldest first.",
+    )
 
 
 class SearchOutput(_Model):
@@ -35,6 +39,9 @@ class SearchOutput(_Model):
         default=(), description="Sources that failed, were skipped or found nothing."
     )
     queries: tuple[str, ...] = Field(default=(), description="The queries run, in order.")
+    queries_by_agent: dict[str, tuple[str, ...]] = Field(
+        default_factory=dict, description="Set by a `SearchGroup`: the queries of each agent."
+    )
 
 
 class EnrichInput(_Model):

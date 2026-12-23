@@ -24,6 +24,8 @@ relevant papers:
 - No Boolean operators, quotation marks, parentheses or field tags: the databases read queries
   differently.
 - A general query for reviews of the subject already runs: do not write another one.
+- If the brief ends with queries already run, write different ones: other synonyms, related
+  methods, or narrower sub-topics that those queries miss. Do not just reorder their words.
 - Do not add topics the brief excludes.
 
 Answer with JSON only, no other text: {{"queries": ["...", "..."]}}"""
@@ -55,6 +57,7 @@ class LlmSearch(BaseAgent[SearchInput, SearchOutput]):
             data.brief,
             agent=self.name,
             built_in=[review_query(data.brief)],
+            earlier=data.earlier_queries.get(self.name, ()),
         )
         async with self.deps.sources(SEARCH) as pool:
             results = await run_searches(

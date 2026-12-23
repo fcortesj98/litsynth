@@ -6,7 +6,7 @@ in `config/pipeline.yaml` ([ADR 0013](../../../../docs/adr/0013-search-agents.md
 
 | | |
 |---|---|
-| Input | `SearchInput`: the research brief and `max_results` (per source) |
+| Input | `SearchInput`: the research brief, `max_results` (per source) and the queries of earlier runs |
 | Output | `SearchOutput`: the papers, notes on sources that failed, were skipped or found nothing, and the queries run |
 | Dependencies | `AgentDeps.llm` (model set in `config/models.yaml` under `llm_search`, or the default) and `AgentDeps.sources` |
 
@@ -23,7 +23,10 @@ in `config/pipeline.yaml` ([ADR 0013](../../../../docs/adr/0013-search-agents.md
     whatever the model writes;
   - whitespace is normalized, and empty, duplicate and over-long (150 characters) queries dropped;
   - at most 4 of the model's queries are used, so 6 in all.
-- An answer that can't be read as a query list falls back to the base and review queries, with a note.
+- On later runs for the same brief, the prompt also lists the queries already run (the latest 40).
+  Repeats are dropped, and the new queries come before the base and review ones.
+- An answer that can't be read as a query list, or has nothing new on a later run,
+  falls back to the base and review queries, with a note.
 
 ## Searching
 

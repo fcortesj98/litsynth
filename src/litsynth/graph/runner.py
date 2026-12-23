@@ -137,7 +137,11 @@ async def run_pipeline(
         state = RunState.model_validate(final)
         try:
             await asyncio.to_thread(
-                memory.save, state.papers, state.decisions, state.full_text_tried
+                memory.save,
+                state.papers,
+                state.decisions,
+                state.full_text_tried,
+                state.queries_by_agent,
             )
         except RegistryError as error:  # the report must not be lost
             memory_error = str(error)

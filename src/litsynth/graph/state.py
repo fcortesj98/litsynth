@@ -28,6 +28,10 @@ class RunState(BaseModel):
         default=(), description="Sources that failed, were skipped or found nothing."
     )
     search_queries: tuple[str, ...] = Field(default=(), description="The queries run, in order.")
+    queries_by_agent: dict[str, tuple[str, ...]] = Field(
+        default_factory=dict,
+        description="The same queries, by the name of the agent that ran them.",
+    )
     papers: tuple[Paper, ...] = Field(default=(), description="Candidates after deduplication.")
     enrich_notes: tuple[str, ...] = Field(
         default=(), description="How many missing abstracts were found, and lookups that failed."

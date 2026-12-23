@@ -738,3 +738,29 @@ async def test_a_failed_save_keeps_the_report(
     )
     assert result.memory_error == "disk full"
     assert result.state.report is not None
+
+
+class HistorySearch(ListSearch):
+    """Runs one new query per run, and records the earlier ones it was given."""
+
+    name = "history_search"
+    given: ClassVar[list[dict[str, tuple[str, ...]]]] = []
+
+    async def run(self, data: SearchInput) -> SearchOutput:
+        type(self).given.append(data.earlier_queries)
+        return SearchOutput(papers=make_papers(1), queries=(f"q{len(self.given)}",))
+
+
+@pytest.mark.parametrize("search", ["history_search", "[history_search, list_search]"])
+async def test_earlier_queries_reach_the_search_agents(tmp_path: Path, search: str) -> None:
+    HistorySearch.given = []
+    ListSearch.papers = ()
+    config = config_dir(tmp_path / "config", search=search, screen="key_screen")
+    for _ in range(3):
+        await run_pipeline(
+            BRIEF,
+            settings=SETTINGS,
+            config_dir=config,
+            registry=registry_with(HistorySearch, ListSearch, KeyScreen),
+        )
+    assert [g.get("history_search", ()) for g in HistorySearch.given] == [(), ("q1",), ("q1", "q2")]

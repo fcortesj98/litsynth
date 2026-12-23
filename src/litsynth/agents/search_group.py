@@ -43,7 +43,7 @@ class SearchGroup:
                 raise outcome  # budget, authentication, or cancellation
         papers: list[Any] = []
         notes: list[str] = []
-        queries: list[str] = []
+        queries: dict[str, tuple[str, ...]] = {}
         failures: list[str] = []
         for agent, outcome in zip(self.agents, outcomes, strict=True):
             if isinstance(outcome, Exception):
@@ -52,7 +52,12 @@ class SearchGroup:
             assert isinstance(outcome, SearchOutput)  # noqa: S101 - checked by check_pipeline
             papers.extend(outcome.papers)
             notes.extend(outcome.notes)
-            queries.extend(f"{agent.name}: {query}" for query in outcome.queries)
+            queries[agent.name] = outcome.queries
         if len(failures) == len(self.agents):
             raise SearchError("every search agent failed: " + "; ".join(failures))
-        return SearchOutput(papers=tuple(papers), notes=(*failures, *notes), queries=tuple(queries))
+        return SearchOutput(
+            papers=tuple(papers),
+            notes=(*failures, *notes),
+            queries=tuple(f"{name}: {query}" for name, texts in queries.items() for query in texts),
+            queries_by_agent=queries,
+        )
