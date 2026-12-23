@@ -11,6 +11,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
 from litsynth.agents.base import AgentDeps
 from litsynth.agents.llm_search import SYSTEM_PROMPT, LlmSearch
+from litsynth.agents.llm_search.agent import review_query
 from litsynth.agents.stages import SearchInput
 from litsynth.core.errors import AgentDependencyError, BudgetExceededError, SourceError
 from litsynth.core.models import Paper, PaperIds, ResearchBrief
@@ -63,17 +64,18 @@ async def test_generated_queries_run_on_every_source() -> None:
         {"a": returning(FOUND), "scholar": returning()}, max_queries={"scholar": 1}
     )
     recorder = Recorder()
-    output = await agent_for(pool, ANSWER, recorder)(SearchInput(brief=BRIEF, max_results=30))
+    output = await agent_for(pool, ANSWER, recorder)(SearchInput(brief=BRIEF, max_results=40))
 
     assert output.queries == (
         "RAG maintenance",
+        "RAG review",
         "retrieval-augmented generation maintenance",
         "llm fault diagnosis",
     )
     assert [q.text for q in pool.sources["a"].queries] == list(output.queries)
     assert {(q.since, q.limit) for q in pool.sources["a"].queries} == {(date(2023, 1, 1), 10)}
     assert [q.text for q in pool.sources["scholar"].queries] == ["RAG maintenance"]
-    assert output.papers == (FOUND,) * 3
+    assert output.papers == (FOUND,) * 4
     assert output.notes == ("scholar: no results",)
     assert pool.kinds == [SEARCH]
     assert pool.closed
@@ -85,14 +87,26 @@ async def test_generated_queries_run_on_every_source() -> None:
     assert "Research question: How is RAG used in maintenance?" in str(prompt[1].content)
 
 
-async def test_unreadable_answer_still_searches_the_base_query() -> None:
+async def test_unreadable_answer_still_searches_the_built_in_queries() -> None:
     pool = FakeSourcePool({"a": returning(FOUND), "b": raising(SourceError("b", "down"))})
     output = await agent_for(pool, "I would search for RAG.")(SearchInput(brief=BRIEF))
-    assert output.queries == ("RAG maintenance",)
+    assert output.queries == ("RAG maintenance", "RAG review")
     assert output.notes == (
-        "llm_search: the model's queries could not be read, so only the base query was used",
-        "b: down",
+        "llm_search: the model's queries could not be read, so only the built-in ones were used",
+        "b: all 2 queries failed (down)",
     )
+
+
+@pytest.mark.parametrize(
+    ("subject", "expected"),
+    [
+        ("RAG", "RAG review"),
+        (None, "How is RAG used in maintenance review"),
+        ("Systematic Review automation", "Systematic Review automation"),
+    ],
+)
+def test_review_query(subject: str | None, expected: str) -> None:
+    assert review_query(BRIEF.model_copy(update={"subject": subject})) == expected
 
 
 async def test_model_usage_is_tracked_and_the_budget_enforced() -> None:

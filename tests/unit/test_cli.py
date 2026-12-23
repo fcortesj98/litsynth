@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from litsynth.agents.stages import SearchInput
 from litsynth.cli import app
 from litsynth.core.errors import (
     LLMAuthenticationError,
@@ -113,6 +114,9 @@ def test_options_reach_the_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     assert brief.exclusion == ("medical",)
     assert brief.since is None
     assert (kwargs["max_results"], kwargs["max_full_text"]) == (7, 0)
+
+    assert invoke("run", "q").exit_code == 0
+    assert calls[1][1]["max_results"] == SearchInput(brief=brief).max_results == 100
 
 
 BRIEF_YAML = """\

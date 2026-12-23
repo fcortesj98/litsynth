@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from litsynth.agents.stages import DEFAULT_MAX_RESULTS
 from litsynth.core.models import Document, Evidence, Paper, Report, ResearchBrief
 from litsynth.screening.models import ScreeningDecision, ScreeningStatus
 
@@ -21,7 +22,7 @@ class RunState(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     brief: ResearchBrief
-    max_results: int = Field(default=50, ge=1)
+    max_results: int = Field(default=DEFAULT_MAX_RESULTS, ge=1)
     candidates: tuple[Paper, ...] = Field(default=(), description="Search results, as returned.")
     search_notes: tuple[str, ...] = Field(
         default=(), description="Sources that failed, were skipped or found nothing."

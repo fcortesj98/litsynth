@@ -27,6 +27,7 @@ from rich.table import Table
 
 from litsynth.agents.pipeline import PipelineConfig
 from litsynth.agents.registry import AgentRegistry
+from litsynth.agents.stages import DEFAULT_MAX_RESULTS
 from litsynth.core.brief import build_brief, load_brief
 from litsynth.core.errors import (
     AgentError,
@@ -179,7 +180,9 @@ def run(
     exclude: Annotated[
         list[str] | None, typer.Option("--exclude", "-x", help="Exclusion criterion (repeatable).")
     ] = None,
-    max_results: Annotated[int, typer.Option(min=1, help="Most results per source.")] = 50,
+    max_results: Annotated[
+        int, typer.Option(min=1, help="Most results per source.")
+    ] = DEFAULT_MAX_RESULTS,
     max_full_text: Annotated[
         int | None,
         typer.Option(min=0, help="Most full texts to read (default: config/pipeline.yaml)."),

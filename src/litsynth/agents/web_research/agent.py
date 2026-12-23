@@ -7,7 +7,7 @@ so screening treats them as low-confidence sources. Results from shadow librarie
 """
 
 from litsynth.agents.base import BaseAgent
-from litsynth.agents.query_plan import MAX_QUERIES, plan_queries
+from litsynth.agents.query_plan import MAX_GENERATED, plan_queries
 from litsynth.agents.search_runner import run_searches
 from litsynth.agents.stages import SearchInput, SearchOutput
 from litsynth.core.errors import AgentDependencyError
@@ -19,7 +19,7 @@ You write web search queries to find grey literature for a literature review: te
 reports, standards, industrial case studies, theses, white papers and research lab blogs.
 Peer-reviewed papers are found separately.
 
-From the research brief, write {MAX_QUERIES - 1} short web search queries:
+From the research brief, write {MAX_GENERATED} short web search queries:
 - Each query has 3 to 10 words, in English.
 - Aim at practical and institutional sources: add words such as "technical report", "case
   study", "white paper", "standard", "thesis" or "industry" where they fit.

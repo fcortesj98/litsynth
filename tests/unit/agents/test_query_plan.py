@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from litsynth.agents.query_plan import (
-    MAX_QUERIES,
+    MAX_GENERATED,
     brief_text,
     checked_queries,
     parse_query_plan,
@@ -81,7 +81,15 @@ def test_checked_queries_put_the_base_first_and_clean_up() -> None:
         "knowledge graph maintenance",
         "condition monitoring llm",
     )
-    assert len(checked_queries(BRIEF, generated)) == MAX_QUERIES
+    assert len(checked_queries(BRIEF, generated)) == 1 + MAX_GENERATED
+
+
+def test_built_in_queries_follow_the_base_and_do_not_use_up_generated_ones() -> None:
+    generated = ["RAG  Review", "g1", "g2", "g3", "g4", "g5"]
+    expected = ("RAG maintenance", "RAG review", "g1", "g2", "g3", "g4")
+    assert checked_queries(BRIEF, generated, built_in=["RAG review"]) == expected
+    # A built-in query equal to the base one doesn't make room for a fifth generated query.
+    assert len(checked_queries(BRIEF, generated[1:], built_in=["rag maintenance"])) == 5
 
 
 async def test_plan_queries_uses_the_model_answer() -> None:
@@ -97,5 +105,5 @@ async def test_unreadable_answer_falls_back_to_the_base_query() -> None:
     queries, notes = await plan_queries(llm, "system", BRIEF, agent="llm_search")
     assert queries == ("RAG maintenance",)
     assert notes == (
-        "llm_search: the model's queries could not be read, so only the base query was used",
+        "llm_search: the model's queries could not be read, so only the built-in ones were used",
     )

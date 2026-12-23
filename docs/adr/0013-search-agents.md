@@ -21,8 +21,14 @@ separately, web research for grey literature.
   query, never replace it, so a generated search never covers less. Sources limited to one
   query use it.
 - **Checks in plain Python:** normalized whitespace, no empty, duplicate or over-long queries,
-  at most 5 in all. An unreadable answer falls back to the base query with a note. Errors of
+  at most 4 used. An unreadable answer falls back to the built-in queries with a note. Errors of
   the model call itself (budget, authentication, endpoint down) are not swallowed.
+- **A review query always runs in `llm_search`** (added 2026-12-23): the subject plus "review",
+  written in plain Python and placed second. A model asked for "relevant papers" rarely looks
+  for reviews, which are often the best way into a topic. It leaves out the domain to reach
+  reviews from neighbouring fields; screening rejects those that don't fit.
+- **100 results per source by default** (was 50; changed 2026-12-23). Split across 6 queries, 50
+  was about 8 results per query, and good papers often ranked lower than that.
 - **Cost control per source.** `max_queries` in `config/sources.yaml` limits how many of the
   queries a source runs (1 for paid sources such as Google Scholar through SerpApi), and each
   source's `max_results` is split across its queries, so candidates do not multiply.
@@ -42,7 +48,7 @@ separately, web research for grey literature.
 
 ## Consequences
 
-- Up to 5 searches per free source per run instead of 1; rate limits and time limits per source
+- Up to 6 searches per free source per run instead of 1; rate limits and time limits per source
   apply as before.
 - Query quality depends on the model; the base query keeps a floor under it.
 - `basic_search` remains available, e.g. offline or without an LLM.
