@@ -11,6 +11,8 @@ from litsynth.agents.query_plan import MAX_GENERATED, plan_queries
 from litsynth.agents.search_runner import run_searches
 from litsynth.agents.stages import SearchInput, SearchOutput
 from litsynth.core.errors import AgentDependencyError
+from litsynth.core.ids import strip_site_name
+from litsynth.core.models import WEB_PAGE
 from litsynth.sources.base import WEB
 
 #: Stable, so providers can cache it: nothing run-specific goes here.
@@ -29,8 +31,6 @@ From the research brief, write {MAX_GENERATED} short web search queries:
 
 Answer with JSON only, no other text: {{"queries": ["...", "..."]}}"""
 
-WEB_PAGE = "web_page"
-
 
 class WebResearch(BaseAgent[SearchInput, SearchOutput]):
     name = "web_research"
@@ -46,9 +46,12 @@ class WebResearch(BaseAgent[SearchInput, SearchOutput]):
                 pool, queries, since=data.brief.since, max_results=data.max_results
             )
         papers = tuple(
-            paper
-            if paper.publication_type
-            else paper.model_copy(update={"publication_type": WEB_PAGE})
+            paper.model_copy(
+                update={
+                    "title": strip_site_name(paper.title),
+                    "publication_type": paper.publication_type or WEB_PAGE,
+                }
+            )
             for paper in results.papers
         )
         return SearchOutput(papers=papers, notes=(*notes, *results.notes), queries=results.queries)

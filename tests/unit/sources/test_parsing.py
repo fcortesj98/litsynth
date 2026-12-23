@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from mcp.types import CallToolResult, ImageContent, TextContent
 
+from litsynth.core.models import PaperIds
 from litsynth.sources.config import SourcesConfig
 from litsynth.sources.parsing import (
     ToolResultError,
@@ -261,6 +262,16 @@ def test_parse_record_variants() -> None:
     )
     assert with_doi is not None
     assert with_doi.ids.doi == "10.1000/x"
+
+
+def test_the_link_gives_the_identifier_only_if_the_record_has_none() -> None:
+    record = {"title": "A paper", "url": "https://example.org/doi/10.1000/xyz"}
+    found = parse_record(record, source="web")
+    assert found is not None
+    assert found.ids == PaperIds(doi="10.1000/xyz")
+    own = parse_record({**record, "doi": "10.1000/own"}, source="web")
+    assert own is not None
+    assert own.ids == PaperIds(doi="10.1000/own")
 
 
 def test_parse_records_skips_bad_records(caplog: pytest.LogCaptureFixture) -> None:
