@@ -64,6 +64,11 @@ class Settings(BaseSettings):
         """SQLite file holding the paper registry."""
         return self.data_dir / "registry.sqlite3"
 
+    @property
+    def passages_path(self) -> Path:
+        """Folder holding the passage index, which is built from the registry."""
+        return self.data_dir / "passages"
+
 
 def load_settings(**overrides: Any) -> Settings:
     """Build settings from the environment and ``.env``; keyword overrides win."""

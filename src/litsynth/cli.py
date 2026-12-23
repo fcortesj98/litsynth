@@ -1,4 +1,4 @@
-"""Command-line interface: ``litsynth run``, ``litsynth agents`` and ``litsynth texts``.
+"""Command-line interface: ``litsynth run``, ``agents``, ``texts`` and ``find``.
 
 The report goes to stdout (or ``--out``); progress, the screening summary and the usage table
 go to stderr, so ``litsynth run "..." > report.md`` works.
@@ -18,7 +18,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from enum import IntEnum
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, cast, get_args
 
 import typer
 from pydantic import ValidationError
@@ -36,15 +36,20 @@ from litsynth.core.errors import (
     LLMAuthenticationError,
     LLMConfigError,
     RegistryError,
+    RetrievalError,
     ScreeningError,
     SearchError,
     SourceConfigError,
 )
-from litsynth.core.models import ResearchBrief
+from litsynth.core.models import ResearchBrief, SectionKind
 from litsynth.core.settings import Settings, load_settings
 from litsynth.graph.runner import RunResult, run_pipeline
 from litsynth.llm.usage import UsageReport
 from litsynth.output.markdown import render_markdown
+from litsynth.retrieval.config import RetrievalConfig
+from litsynth.retrieval.embedder import SentenceTransformerEmbedder
+from litsynth.retrieval.index import Hit, PassageIndex, signature
+from litsynth.storage.passages import LancePassageStore, PassageFilter
 from litsynth.storage.registry import PaperRegistry, TextInfo
 
 app = typer.Typer(
@@ -55,6 +60,9 @@ app = typer.Typer(
 )
 err = Console(stderr=True)
 
+SECTION_KINDS: tuple[str, ...] = tuple(
+    kind for kind in get_args(SectionKind) if kind not in ("references", "acknowledgements")
+)
 STATUS_ORDER = ("accepted", "no_pdf", "ambiguous", "rejected", "shortlisted")
 
 
@@ -320,10 +328,11 @@ def texts(
 ) -> None:
     """List the full texts saved by earlier runs, or delete them.
 
-    Deleting texts keeps the papers and their decisions. PDFs downloaded from open-access sites
-    stay in the fulltext folder of the data directory.
+    Their passages in the search index are deleted too. The papers and their decisions stay, and
+    so do PDFs downloaded from open-access sites, in the fulltext folder of the data directory.
     """
-    path = _settings(None).registry_path
+    settings = _settings(None)
+    path = settings.registry_path
     if not path.exists():
         typer.echo("No saved full texts.")
         return
@@ -343,9 +352,90 @@ def texts(
             if delete:
                 if not yes:
                     typer.confirm(f"Delete these {len(found)} texts?", abort=True)
+                if settings.passages_path.exists():
+                    LancePassageStore(settings.passages_path).remove([i.paper_id for i in found])
                 typer.echo(f"Deleted {registry.delete_texts(route)} texts.")
-    except RegistryError as error:
+    except (RegistryError, RetrievalError) as error:
         raise _fail(str(error), Exit.CONFIG) from None
+
+
+def _print_hit(console: Console, number: int, hit: Hit) -> None:
+    paper, passage = hit.paper, hit.passage
+    authors = paper.authors[0].name if paper.authors else ""
+    if len(paper.authors) > 1:
+        authors += " et al."
+    byline = ", ".join(str(part) for part in (authors, paper.year) if part)
+    where = [passage.section or "", f"page {passage.page}" if passage.page else ""]
+    ranks = ", ".join(f"{name} {place}" for name, place in hit.places.items())
+    heading = f"{number}. {paper.title}" + (f" ({byline})" if byline else "")
+    console.print(heading, style="bold", highlight=False, markup=False)
+    where_and_why = " | ".join(part for part in (*where, f"rank by {ranks}") if part)
+    console.print(where_and_why, style="dim", highlight=False, markup=False)
+    console.print(" ".join(passage.text.split()), highlight=False, markup=False)
+    console.print()
+
+
+@app.command()
+def find(
+    query: Annotated[str, typer.Argument(help="What to look for, in a few words or a sentence.")],
+    limit: Annotated[int, typer.Option("--limit", "-n", min=1, help="Most passages shown.")] = 5,
+    paper: Annotated[
+        str | None, typer.Option(help="Only papers with these words in the title.")
+    ] = None,
+    since: Annotated[int | None, typer.Option(help="Only papers from this year on.")] = None,
+    kind: Annotated[
+        list[str] | None,
+        typer.Option(help=f"Only this kind of section (repeatable): {', '.join(SECTION_KINDS)}."),
+    ] = None,
+    config_dir: Annotated[Path, typer.Option(help="Directory with retrieval.yaml.")] = Path(
+        "config"
+    ),
+) -> None:
+    """Find passages about QUERY in the saved full texts.
+
+    Combines a search by meaning, by keywords and by metadata. It runs on this computer, without
+    an LLM. New texts are indexed first; the embedding model is downloaded the first time.
+    """
+    if kind and (unknown := sorted(set(kind) - set(SECTION_KINDS))):
+        raise typer.BadParameter(f"unknown kind of section: {', '.join(unknown)}")
+    settings = _settings(None)
+    if not settings.registry_path.exists():
+        typer.echo("No saved full texts.")
+        return
+    try:
+        config = RetrievalConfig.load(config_dir / "retrieval.yaml")
+        embedder = SentenceTransformerEmbedder(config.embedding)
+        with PaperRegistry(settings.registry_path) as registry:
+            texts = registry.list_texts()
+            wanted = paper.casefold() if paper else ""
+            papers = {info.paper_id for info in texts if wanted in info.title.casefold()}
+            if not papers:
+                typer.echo("No saved full texts" + (" with this title." if texts else "."))
+                return
+            store = LancePassageStore(
+                settings.passages_path,
+                signature=signature(config, embedder),
+                hnsw_above=config.search.hnsw_above,
+            )
+            index = PassageIndex(registry, store, embedder, config)
+            index.sync(
+                lambda number, total, title: err.print(
+                    f"Indexing {number}/{total}: {title}", highlight=False, markup=False
+                )
+            )
+            only = PassageFilter(
+                paper_ids=papers if paper else None,
+                since_year=since,
+                kinds=cast(list[SectionKind], kind) if kind else None,
+            )
+            hits = index.search(query, limit=limit, only=only)
+    except (RegistryError, RetrievalError) as error:
+        raise _fail(str(error), Exit.CONFIG) from None
+    if not hits:
+        typer.echo("No passage found.")
+    console = Console()
+    for number, hit in enumerate(hits, start=1):
+        _print_hit(console, number, hit)
 
 
 @app.command()

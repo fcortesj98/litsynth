@@ -131,10 +131,15 @@ class StoredText:
 class TextInfo:
     """A saved full text, without the text."""
 
-    title: str
+    paper_id: int
+    paper: Paper
     route: str
     characters: int
     saved_at: datetime
+
+    @property
+    def title(self) -> str:
+        return self.paper.title
 
 
 def _utc_now() -> datetime:
@@ -374,18 +379,19 @@ class PaperRegistry:
         """What full texts are saved, by route and title."""
         with self._reading():
             rows = self._conn.execute(
-                "SELECT data_json, route, length(text), saved_at"
+                "SELECT paper_id, data_json, route, length(text), saved_at"
                 " FROM texts JOIN papers USING (paper_id) WHERE ? IS NULL OR route = ?",
                 (route, route),
             ).fetchall()
         found = [
             TextInfo(
-                title=Paper.model_validate_json(paper).title,
+                paper_id=int(paper_id),
+                paper=Paper.model_validate_json(paper),
                 route=stored_route,
                 characters=int(characters),
                 saved_at=datetime.fromisoformat(saved_at),
             )
-            for paper, stored_route, characters, saved_at in rows
+            for paper_id, paper, stored_route, characters, saved_at in rows
         ]
         return sorted(found, key=lambda info: (info.route, info.title.casefold()))
 
